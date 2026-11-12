@@ -13,6 +13,7 @@
 - `yarn db:reset` - rebuild + wipe the dev database (`budget.db`)
 - `yarn db:migrate` - rebuild + apply pending migrations to the dev database
 - `yarn db:import` - run the CSV import script (`apps/web/scripts/do-import.ts` via tsx)
+- `yarn db:replay-housing` - re-apply the Nov-2026 housing restructure to this machine's `budget.db` (idempotent; the script is git-ignored personal data, see `docs/housing-restructure-2026-11.md`)
 - `yarn db:generate` - regenerate Drizzle migrations from the schema
 - `yarn coverage` - coverage reports (per-workspace thresholds enforced)
 - `yarn check:artifacts` - fail if any `.db`/`y4backup`/CSV artifact is git-tracked

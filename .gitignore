@@ -59,3 +59,7 @@ repomix-output.xml
 *.csv
 
 snapshots/*.json
+
+# Personal budget restructure notes — real names/amounts, NEVER commit.
+docs/housing-restructure-2026-11.md
+apps/web/scripts/replay-housing-restructure.ts
