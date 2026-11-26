@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
 import { fmt } from "@ynab/logic";
 
 // The Sankey palette and color math live in @ynab/logic (the layout's
@@ -535,6 +535,135 @@ export function AxisBreakMask({
         />
       ))}
     </mask>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Chart range drag-select — shared by the Spending Trends, Net Worth, and
+// Cash Flow reports. Mousedown anchors a month, mousemove stretches the
+// selection, mouseup commits [minIdx, maxIdx] to the caller (which maps the
+// indices to months and narrows the From-To filter). A plain click (anchor
+// === focus on release) commits nothing so existing click behavior —
+// drill-down, month toggle — is preserved; the caller can consult
+// `suppressClickRef` to swallow the click that follows a committed drag.
+// ---------------------------------------------------------------------------
+
+export type ChartRangeSelection = { min: number; max: number } | null;
+
+export function useChartRangeDrag({
+  count,
+  disabled,
+  idxFromClientX,
+  onCommit,
+}: {
+  /** Number of selectable months; drag is inert below 2. */
+  count: number;
+  disabled?: boolean;
+  /** Month index under the given viewport x, or null when unmeasurable. */
+  idxFromClientX: (clientX: number) => number | null;
+  /** Fired on release when the drag spans at least two months. */
+  onCommit?: (minIdx: number, maxIdx: number) => void;
+}): {
+  /** Live selection while dragging (null when idle or unmoved). */
+  selection: ChartRangeSelection;
+  /** True between mousedown and mouseup. */
+  dragging: boolean;
+  /** Attach to the chart container's onMouseDown. */
+  onMouseDown: (e: ReactMouseEvent) => void;
+  /** True only for the click event that immediately follows a commit. */
+  suppressClickRef: RefObject<boolean>;
+} {
+  const [drag, setDrag] = useState<{ anchor: number; focus: number } | null>(null);
+  const dragRef = useRef<{ anchor: number; focus: number } | null>(null);
+  const suppressClickRef = useRef(false);
+  const fnRef = useRef({ idxFromClientX, onCommit });
+  fnRef.current = { idxFromClientX, onCommit };
+
+  const dragging = drag != null;
+
+  useEffect(() => {
+    if (!dragging) return;
+    const onMove = (e: MouseEvent) => {
+      const idx = fnRef.current.idxFromClientX(e.clientX);
+      if (idx == null) return;
+      const d = dragRef.current;
+      if (!d || d.focus === idx) return;
+      const next = { anchor: d.anchor, focus: idx };
+      dragRef.current = next;
+      setDrag(next);
+    };
+    const onUp = () => {
+      const d = dragRef.current;
+      dragRef.current = null;
+      setDrag(null);
+      if (d && d.anchor !== d.focus) {
+        const commit = fnRef.current.onCommit;
+        if (commit) {
+          // The browser dispatches click right after mouseup on the release
+          // target; flag it so drill/toggle handlers can stand down.
+          suppressClickRef.current = true;
+          window.setTimeout(() => {
+            suppressClickRef.current = false;
+          }, 0);
+          commit(Math.min(d.anchor, d.focus), Math.max(d.anchor, d.focus));
+        }
+      }
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+    return () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+  }, [dragging]);
+
+  const onMouseDown = useCallback(
+    (e: ReactMouseEvent) => {
+      if (disabled || count < 2) return;
+      if (e.button !== 0) return;
+      const idx = fnRef.current.idxFromClientX(e.clientX);
+      if (idx == null) return;
+      const d = { anchor: idx, focus: idx };
+      dragRef.current = d;
+      setDrag(d);
+    },
+    [disabled, count]
+  );
+
+  const selection: ChartRangeSelection =
+    drag && drag.anchor !== drag.focus
+      ? { min: Math.min(drag.anchor, drag.focus), max: Math.max(drag.anchor, drag.focus) }
+      : null;
+
+  return { selection, dragging, onMouseDown, suppressClickRef };
+}
+
+/** Highlight band for the in-progress drag selection. */
+export function RangeSelectionRect({
+  x,
+  width,
+  top,
+  height,
+}: {
+  x: number;
+  width: number;
+  top: number;
+  height: number;
+}) {
+  return (
+    <rect
+      data-testid="range-selection"
+      x={x}
+      y={top}
+      width={Math.max(0, width)}
+      height={Math.max(0, height)}
+      fill="rgba(47, 127, 176, 0.12)"
+      stroke="var(--y-blue)"
+      strokeOpacity={0.55}
+      strokeWidth={1}
+      vectorEffect="non-scaling-stroke"
+      rx={2}
+    />
   );
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState, useCallback, memo } from "react";
+import { useId, useMemo, useState, useCallback, useRef, memo } from "react";
 import type { ReactNode } from "react";
 import { fmt, MONTHS, monthLabel, parseMonthKey, type NetWorthPoint } from "@ynab/logic";
 import { Button, Panel, Tooltip } from "@ynab/theme";
@@ -12,12 +12,14 @@ import {
   fmtShort,
   niceTicks,
   NO_BREAK,
+  RangeSelectionRect,
   symlog,
   symlogTicks,
   TipLabel,
   TRUNC_RATIO,
   TruncHatchPattern,
   TruncMarker,
+  useChartRangeDrag,
   useElementSize,
   useRafThrottledSet,
   type OutlierBreak,
@@ -296,7 +298,13 @@ const NetWorthStaticChart = memo(function NetWorthStaticChart({
   );
 });
 
-export function NetWorthReport({ points }: { points: NetWorthPoint[] }) {
+export function NetWorthReport({
+  points,
+  onRangeChange,
+}: {
+  points: NetWorthPoint[];
+  onRangeChange?: (start: string, end: string) => void;
+}) {
   const gid = useId();
   const { ref, size } = useElementSize<HTMLDivElement>();
   const [hover, setHover] = useState<{ idx: number; x: number; y: number } | null>(null);
@@ -487,6 +495,49 @@ export function NetWorthReport({ points }: { points: NetWorthPoint[] }) {
 
   const handleMouseLeave = useCallback(() => setHover(null), []);
 
+  // Drag across months to narrow the From-To filter (shared hook also used
+  // by Spending Trends and Cash Flow).
+  const containerElRef = useRef<HTMLDivElement | null>(null);
+  const setContainerRef = useCallback((node: HTMLDivElement | null) => {
+    containerElRef.current = node;
+    ref(node);
+  }, [ref]);
+
+  const idxFromClientX = useCallback((clientX: number) => {
+    const el = containerElRef.current;
+    if (!el || !chart) return null;
+    if (chart.n === 1) return 0;
+    const rect = el.getBoundingClientRect();
+    const relX = clientX - rect.left;
+    const stride = chart.innerW / (chart.n - 1);
+    return Math.max(0, Math.min(chart.n - 1, Math.round((relX - chart.padL) / stride)));
+  }, [chart]);
+
+  const handleRangeCommit = useCallback((minIdx: number, maxIdx: number) => {
+    const a = points[minIdx]?.month;
+    const b = points[maxIdx]?.month;
+    if (!a || !b) return;
+    onRangeChange?.(a, b);
+  }, [points, onRangeChange]);
+
+  const { selection, dragging, onMouseDown } = useChartRangeDrag({
+    count: points.length,
+    idxFromClientX,
+    onCommit: handleRangeCommit,
+  });
+
+  // Point chart: the selection spans half a stride beyond the outer months.
+  const selectionRect = (() => {
+    if (!selection || !chart || chart.n === 0) return null;
+    if (chart.n === 1) {
+      return { x: chart.padL, width: chart.innerW };
+    }
+    const stride = chart.innerW / (chart.n - 1);
+    const x0 = Math.max(chart.padL, chart.xAt(selection.min) - stride / 2);
+    const x1 = Math.min(chart.W - chart.padR, chart.xAt(selection.max) + stride / 2);
+    return { x: x0, width: x1 - x0 };
+  })();
+
   return (
     <Panel
       title="Net Worth"
@@ -538,16 +589,18 @@ export function NetWorthReport({ points }: { points: NetWorthPoint[] }) {
               </Tooltip>
             </div>
           </div>
-          <span className="y-hint">Hover any month for details</span>
+          <span className="y-hint">Hover for details · drag to set the range</span>
         </div>
       </div>
 
       <div
-        ref={ref}
-        className="relative min-h-0 flex-1 w-full"
+        ref={setContainerRef}
+        className="relative min-h-0 flex-1 w-full select-none"
         onMouseMove={handleMove}
         onMouseLeave={handleMouseLeave}
-        style={{ background: "linear-gradient(#ffffff, #f7f7f4)" }}
+        onMouseDown={onMouseDown}
+        data-testid="report-chart-area"
+        style={{ background: "linear-gradient(#ffffff, #f7f7f4)", cursor: "crosshair" }}
       >
         {empty && (
           <div className="grid h-full place-items-center y-hint">No data for this timeframe.</div>
@@ -564,6 +617,14 @@ export function NetWorthReport({ points }: { points: NetWorthPoint[] }) {
               className="absolute inset-0 overflow-visible pointer-events-none"
               style={{ top: 0, left: 0 }}
             >
+              {selectionRect && (
+                <RangeSelectionRect
+                  x={selectionRect.x}
+                  width={selectionRect.width}
+                  top={chart.padT}
+                  height={chart.H - chart.padB - chart.padT}
+                />
+              )}
               {points.map((p, i) => {
                 const isHovered = hover?.idx === i;
                 return (
@@ -590,7 +651,7 @@ export function NetWorthReport({ points }: { points: NetWorthPoint[] }) {
                 );
               })}
 
-              {hover && (
+              {hover && !dragging && (
                 <line
                   x1={chart.xAt(hover.idx)}
                   x2={chart.xAt(hover.idx)}
@@ -608,7 +669,7 @@ export function NetWorthReport({ points }: { points: NetWorthPoint[] }) {
         )}
       </div>
 
-      <ChartTip x={hover?.x ?? null} y={hover?.y ?? null} content={tipContent} />
+      <ChartTip x={dragging ? null : hover?.x ?? null} y={dragging ? null : hover?.y ?? null} content={dragging ? null : tipContent} />
     </Panel>
   );
 }

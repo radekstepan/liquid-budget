@@ -152,6 +152,36 @@ test("Net Worth tab renders the full-screen chart and toggles Linear/Log scale",
   await expect(panel.locator("svg").first()).toBeVisible();
 });
 
+test("dragging across the Net Worth chart narrows the From-To range", async ({ page }) => {
+  await page.getByRole("button", { name: "Net Worth", exact: true }).click();
+  const panel = page.locator("main .y-panel-head").filter({ hasText: "Net Worth" }).locator("..");
+  const area = panel.getByTestId("report-chart-area");
+  await expect(area).toBeVisible();
+
+  // Seed default range is Apr-Jun 2026 (three months).
+  const fromMonth = page.getByRole("button", { name: /from month/i });
+  const toMonth = page.getByRole("button", { name: /to month/i });
+  await expect(fromMonth).toContainText("April");
+  await expect(toMonth).toContainText("June");
+
+  // Drag from the first month's third of the chart into the second: with
+  // three point-chart months the index boundaries sit near 25%/75% width,
+  // so 10%->50% selects Apr-May.
+  const box = await area.boundingBox();
+  expect(box).not.toBeNull();
+  const y = box!.y + box!.height / 2;
+  await page.mouse.move(box!.x + box!.width * 0.1, y);
+  await page.mouse.down();
+  await page.mouse.move(box!.x + box!.width * 0.5, y, { steps: 5 });
+  await expect(panel.getByTestId("range-selection")).toHaveCount(1);
+  await page.mouse.up();
+
+  // Drop commits: the To selector follows the drag, From stays put.
+  await expect(panel.getByTestId("range-selection")).toHaveCount(0);
+  await expect(fromMonth).toContainText("April");
+  await expect(toMonth).toContainText("May");
+});
+
 test("Spending Trends tab renders stacked multi-month chart and supports multi-level drill-down", async ({ page }) => {
   await page.getByRole("button", { name: "Spending Trends", exact: true }).click();
   const panel = page.locator(".y-panel-head").filter({ hasText: "Spending Trends" }).locator("..");

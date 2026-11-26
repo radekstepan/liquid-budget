@@ -1,13 +1,15 @@
 "use client";
 
-import { useId, useCallback, type ReactNode } from "react";
+import { useId, useCallback, useRef, type ReactNode } from "react";
 import type { BudgetData, Transaction } from "@ynab/logic";
 import { fmt, MONTHS, parseMonthKey } from "@ynab/logic";
 import { Button, Panel, Icon, Tooltip } from "@ynab/theme";
 import {
   ChartTip,
   colorAt,
+  RangeSelectionRect,
   TipLabel,
+  useChartRangeDrag,
   useRafThrottledSet,
 } from "./chartUtils.js";
 import { useLocalStorage } from "./useLocalStorage.js";
@@ -22,6 +24,7 @@ export function SpendingTrendsReport({
   endMonth,
   resetKey,
   onSelectTransaction,
+  onRangeChange,
 }: {
   data: BudgetData;
   startMonth: string;
@@ -29,6 +32,7 @@ export function SpendingTrendsReport({
   activeCategoryIds?: Set<number>;
   resetKey?: number;
   onSelectTransaction?: (transaction: Transaction) => void;
+  onRangeChange?: (start: string, end: string) => void;
 }) {
   const gid = useId();
 
@@ -86,6 +90,50 @@ export function SpendingTrendsReport({
   }, [chart, pushHover]);
 
   const handleMouseLeave = useCallback(() => setHover(null), []);
+
+  // Drag across months to narrow the From-To filter (shared hook also used
+  // by Net Worth and Cash Flow). The size callback ref is merged with a
+  // plain element ref so the drag can resolve months from window-level
+  // mousemove events after the cursor leaves the container.
+  const containerElRef = useRef<HTMLDivElement | null>(null);
+  const setChartContainerRef = useCallback((node: HTMLDivElement | null) => {
+    containerElRef.current = node;
+    chartContainerRef(node);
+  }, [chartContainerRef]);
+
+  const idxFromClientX = useCallback((clientX: number) => {
+    const el = containerElRef.current;
+    if (!el || !chart) return null;
+    const rect = el.getBoundingClientRect();
+    const relX = clientX - rect.left;
+    return Math.max(0, Math.min(chart.n - 1, Math.floor((relX - chart.padL) / chart.colW)));
+  }, [chart]);
+
+  const handleRangeCommit = useCallback((minIdx: number, maxIdx: number) => {
+    const a = trends.months[minIdx]?.month;
+    const b = trends.months[maxIdx]?.month;
+    if (!a || !b) return;
+    // A month pinned by click-to-filter may fall outside the new range.
+    handleClearMonth();
+    onRangeChange?.(a, b);
+  }, [trends.months, handleClearMonth, onRangeChange]);
+
+  const { selection, dragging, onMouseDown, suppressClickRef } = useChartRangeDrag({
+    count: trends.months.length,
+    idxFromClientX,
+    onCommit: handleRangeCommit,
+  });
+
+  // A drag release fires click on the release target; stand down drill and
+  // month-toggle for that one event so dropping a range never drills in.
+  const guardedDrillSegment = useCallback((id: number) => {
+    if (suppressClickRef.current) return;
+    handleDrillSegment(id);
+  }, [suppressClickRef, handleDrillSegment]);
+  const guardedToggleMonth = useCallback((month: string) => {
+    if (suppressClickRef.current) return;
+    handleToggleMonth(month);
+  }, [suppressClickRef, handleToggleMonth]);
 
   // Hover tip content
   const tipContent: ReactNode | null = (() => {
@@ -214,6 +262,7 @@ export function SpendingTrendsReport({
 
         {/* Right side: Scale Toggle (Linear / Log) + Category Filter */}
         <div className="ml-auto flex items-center gap-3">
+          <span className="y-hint hidden xl:inline">Drag across months to set the range</span>
           <div className="flex items-center gap-1.5">
             <span
               className="y-caps text-[10px]"
@@ -383,11 +432,13 @@ export function SpendingTrendsReport({
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {/* SVG Chart Area */}
         <div
-          ref={chartContainerRef}
-          className="relative min-h-[220px] flex-[1.4] w-full overflow-hidden border-b border-[var(--y-line-soft)]"
-          style={{ background: "linear-gradient(#ffffff, #f7f7f4)" }}
+          ref={setChartContainerRef}
+          className="relative min-h-[220px] flex-[1.4] w-full overflow-hidden border-b border-[var(--y-line-soft)] select-none"
+          style={{ background: "linear-gradient(#ffffff, #f7f7f4)", cursor: "crosshair" }}
+          data-testid="report-chart-area"
           onMouseMove={handleMove}
           onMouseLeave={handleMouseLeave}
+          onMouseDown={onMouseDown}
         >
           {empty && (
             <div className="grid h-full place-items-center y-hint text-[12px]">
@@ -403,34 +454,44 @@ export function SpendingTrendsReport({
               trends={trends}
               colorMap={colorMap}
               hoveredConstituentId={hoveredConstituentId}
-              onDrillSegment={handleDrillSegment}
-              onToggleMonth={handleToggleMonth}
+              onDrillSegment={guardedDrillSegment}
+              onToggleMonth={guardedToggleMonth}
             />
           )}
 
-          {/* Hover dashed vertical line overlay */}
-          {hover && chart && (
+          {/* Hover dashed vertical line + drag-selection overlay */}
+          {chart && (hover || selection) && (
             <svg
               width={chart.W}
               height={chart.H}
               className="absolute inset-0 overflow-visible pointer-events-none"
               style={{ top: 0, left: 0 }}
             >
-              <line
-                x1={chart.padL + chart.colW * (hover.monthIdx + 0.5)}
-                x2={chart.padL + chart.colW * (hover.monthIdx + 0.5)}
-                y1={chart.padT}
-                y2={chart.H - chart.padB}
-                stroke="var(--y-blue)"
-                strokeOpacity={0.4}
-                strokeWidth={1.5}
-                vectorEffect="non-scaling-stroke"
-                strokeDasharray="3 3"
-              />
+              {selection && (
+                <RangeSelectionRect
+                  x={chart.padL + chart.colW * selection.min}
+                  width={chart.colW * (selection.max - selection.min + 1)}
+                  top={chart.padT}
+                  height={chart.H - chart.padB - chart.padT}
+                />
+              )}
+              {hover && !dragging && (
+                <line
+                  x1={chart.padL + chart.colW * (hover.monthIdx + 0.5)}
+                  x2={chart.padL + chart.colW * (hover.monthIdx + 0.5)}
+                  y1={chart.padT}
+                  y2={chart.H - chart.padB}
+                  stroke="var(--y-blue)"
+                  strokeOpacity={0.4}
+                  strokeWidth={1.5}
+                  vectorEffect="non-scaling-stroke"
+                  strokeDasharray="3 3"
+                />
+              )}
             </svg>
           )}
 
-          <ChartTip x={hover?.x ?? null} y={hover?.y ?? null} content={tipContent} />
+          <ChartTip x={dragging ? null : hover?.x ?? null} y={dragging ? null : hover?.y ?? null} content={dragging ? null : tipContent} />
         </div>
 
         {/* Lower Panel: Breakdown List OR Transaction Register (when in single category) */}

@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BudgetData, Transaction } from "@ynab/logic";
 import {
   monthKey,
@@ -15,7 +15,7 @@ import {
   type NetWorthPoint,
   type SurplusMonthPoint,
 } from "@ynab/logic";
-import { Icon, Toolbar, Select, Tabs } from "@ynab/theme";
+import { Button, Icon, Toolbar, Select, Tabs, Tooltip } from "@ynab/theme";
 import { NetWorthReport } from "./NetWorthReport.js";
 import { SurplusReport } from "./SurplusReport.js";
 import { SpendingReport, type SpendingItem } from "./SpendingReport.js";
@@ -135,6 +135,24 @@ export const ReportsView = memo(function ReportsView({
   const actualStart = startMonth <= endMonth ? startMonth : endMonth;
   const actualEnd = startMonth <= endMonth ? endMonth : startMonth;
 
+  // Chart drag-select (Spending Trends, Net Worth, Cash Flow) narrows the
+  // same From-To filter the toolbar selectors edit.
+  const handleRangeChange = useCallback((start: string, end: string) => {
+    setUserCustomizedRange(true);
+    setStartMonth(start);
+    setEndMonth(end);
+  }, []);
+
+  // The range counts as filtered only while it actually differs from the
+  // full span — touching a selector and putting it back hides the reset.
+  const isFiltered = actualStart !== defaultStart || actualEnd !== defaultEnd;
+
+  const handleResetRange = useCallback(() => {
+    setUserCustomizedRange(false);
+    setStartMonth(defaultStart);
+    setEndMonth(defaultEnd);
+  }, [defaultStart, defaultEnd]);
+
   const categoryFlow = useMemo(
     () => computeSpendingGroupFlow(data, actualStart, actualEnd, "categories"),
     [data, actualStart, actualEnd]
@@ -200,6 +218,13 @@ export const ReportsView = memo(function ReportsView({
           <span className="text-[13px] font-bold" style={{ color: "var(--y-ink)" }}>Reports</span>
         </div>
         <div className="ml-auto flex items-center gap-3">
+          {isFiltered && (
+            <Tooltip tip="Show all months">
+              <Button size="sm" variant="default" onClick={handleResetRange}>
+                Show All Months
+              </Button>
+            </Tooltip>
+          )}
           <div className="flex items-center gap-1.5">
             <span className="y-caps">From</span>
             <Select
@@ -283,6 +308,7 @@ export const ReportsView = memo(function ReportsView({
               endMonth={actualEnd}
               resetKey={resetKey}
               onSelectTransaction={onSelectTransaction}
+              onRangeChange={handleRangeChange}
             />
           </div>
         )}
@@ -303,13 +329,13 @@ export const ReportsView = memo(function ReportsView({
 
         {sub === "networth" && (
           <div className="h-full p-4">
-            <NetWorthReport points={netWorthData} />
+            <NetWorthReport points={netWorthData} onRangeChange={handleRangeChange} />
           </div>
         )}
 
         {sub === "surplus" && (
           <div className="h-full p-4">
-            <SurplusReport points={surplusData} />
+            <SurplusReport points={surplusData} onRangeChange={handleRangeChange} />
           </div>
         )}
       </div>

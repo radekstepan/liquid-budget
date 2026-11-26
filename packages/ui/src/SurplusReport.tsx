@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState, useCallback, memo } from "react";
+import { useId, useMemo, useState, useCallback, useRef, memo } from "react";
 import type { ReactNode } from "react";
 import { computeTrendline, fmt, MONTHS, monthLabel, parseMonthKey, type SurplusMonthPoint } from "@ynab/logic";
 import { Button, Panel, Tooltip } from "@ynab/theme";
@@ -12,10 +12,12 @@ import {
   fmtShort,
   niceTicks,
   NO_BREAK,
+  RangeSelectionRect,
   symlog,
   symlogTicks,
   TipLabel,
   TruncHatchPattern,
+  useChartRangeDrag,
   useElementSize,
   useRafThrottledSet,
   type OutlierBreak,
@@ -309,7 +311,13 @@ const SurplusStaticChart = memo(function SurplusStaticChart({
   );
 });
 
-export function SurplusReport({ points }: { points: SurplusMonthPoint[] }) {
+export function SurplusReport({
+  points,
+  onRangeChange,
+}: {
+  points: SurplusMonthPoint[];
+  onRangeChange?: (start: string, end: string) => void;
+}) {
   const gid = useId();
   const { ref, size } = useElementSize<HTMLDivElement>();
   const [hover, setHover] = useState<{ idx: number; x: number; y: number } | null>(null);
@@ -501,6 +509,35 @@ export function SurplusReport({ points }: { points: SurplusMonthPoint[] }) {
 
   const handleMouseLeave = useCallback(() => setHover(null), []);
 
+  // Drag across months to narrow the From-To filter (shared hook also used
+  // by Spending Trends and Net Worth).
+  const containerElRef = useRef<HTMLDivElement | null>(null);
+  const setContainerRef = useCallback((node: HTMLDivElement | null) => {
+    containerElRef.current = node;
+    ref(node);
+  }, [ref]);
+
+  const idxFromClientX = useCallback((clientX: number) => {
+    const el = containerElRef.current;
+    if (!el || !chart) return null;
+    const rect = el.getBoundingClientRect();
+    const relX = clientX - rect.left;
+    return Math.max(0, Math.min(chart.n - 1, Math.floor((relX - chart.padL) / chart.colW)));
+  }, [chart]);
+
+  const handleRangeCommit = useCallback((minIdx: number, maxIdx: number) => {
+    const a = points[minIdx]?.month;
+    const b = points[maxIdx]?.month;
+    if (!a || !b) return;
+    onRangeChange?.(a, b);
+  }, [points, onRangeChange]);
+
+  const { selection, dragging, onMouseDown } = useChartRangeDrag({
+    count: points.length,
+    idxFromClientX,
+    onCommit: handleRangeCommit,
+  });
+
   const trendAvailable = points.length >= 2;
 
   return (
@@ -575,16 +612,18 @@ export function SurplusReport({ points }: { points: SurplusMonthPoint[] }) {
               </Tooltip>
             </div>
           </div>
-          <span className="y-hint">Hover any month for details</span>
+          <span className="y-hint">Hover for details · drag to set the range</span>
         </div>
       </div>
 
       <div
-        ref={ref}
-        className="relative min-h-0 flex-1 w-full"
+        ref={setContainerRef}
+        className="relative min-h-0 flex-1 w-full select-none"
         onMouseMove={handleMove}
         onMouseLeave={handleMouseLeave}
-        style={{ background: "linear-gradient(#ffffff, #f7f7f4)" }}
+        onMouseDown={onMouseDown}
+        data-testid="report-chart-area"
+        style={{ background: "linear-gradient(#ffffff, #f7f7f4)", cursor: "crosshair" }}
       >
         {empty && (
           <div className="grid h-full place-items-center y-hint">No data for this timeframe.</div>
@@ -599,7 +638,15 @@ export function SurplusReport({ points }: { points: SurplusMonthPoint[] }) {
               className="absolute inset-0 overflow-visible pointer-events-none"
               style={{ top: 0, left: 0 }}
             >
-              {hover && (
+              {selection && (
+                <RangeSelectionRect
+                  x={chart.padL + chart.colW * selection.min}
+                  width={chart.colW * (selection.max - selection.min + 1)}
+                  top={chart.padT}
+                  height={chart.H - chart.padB - chart.padT}
+                />
+              )}
+              {hover && !dragging && (
                 <line
                   x1={chart.xAt(hover.idx)}
                   x2={chart.xAt(hover.idx)}
@@ -614,7 +661,7 @@ export function SurplusReport({ points }: { points: SurplusMonthPoint[] }) {
               )}
             </svg>
 
-            <ChartTip x={hover?.x ?? null} y={hover?.y ?? null} content={tipContent} />
+            <ChartTip x={dragging ? null : hover?.x ?? null} y={dragging ? null : hover?.y ?? null} content={dragging ? null : tipContent} />
           </>
         )}
       </div>
