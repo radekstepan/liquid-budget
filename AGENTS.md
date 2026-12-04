@@ -15,6 +15,7 @@
 - `yarn db:import` - import `./backup.y4backup` via `apps/web/scripts/do-import.ts` (tsx)
 - `yarn db:import:latest` - find the newest `.y4backup` (`.ynab4-source`, `YNAB4_PACKAGE_DIR`, `YNAB4_BACKUP`, or `--source`), safety-back up `budget.db`, copy it to `backup.y4backup`, and import; add `--dry-run`, `--replay`, or `--replay-apply`
 - `yarn db:replay-housing` / `:check` / `:apply` - preflight/dry-run, full drift report, or apply the Nov-2026 housing restructure to this machine's `budget.db` (idempotent; the script is git-ignored personal data, see `docs/housing-restructure-2026-11.md`)
+- `yarn workspace @ynab/web test replay-housing` - run the tracked replay source guard plus the git-ignored behavioural replay tests (needs the personal script and `budget.db`)
 - `yarn db:generate` - regenerate Drizzle migrations from the schema
 - `yarn coverage` - coverage reports (per-workspace thresholds enforced)
 - `yarn check:artifacts` - fail if any `.db`/`y4backup`/CSV artifact is git-tracked
@@ -41,5 +42,6 @@
 - `/api/reset` returns 403 unless `RESET_ENABLED=true`.
 - `DATABASE_URL` overrides the DB path; unit tests use `:memory:`.
 - YNAB4 import wipes the budget: `yarn db:import:latest` refuses while port 3000 is listening, makes a safety copy of `budget.db`, and preserves the old `backup.y4backup` before importing.
+- The housing replay is non-destructive and refuses `DELETE`/`DROP`/`TRUNCATE`; `apps/web/tests/replay-housing-restructure-guard.test.ts` pins that. The fuller behavioural suite is gitignored personal data (`apps/web/tests/replay-housing-restructure.personal.test.ts`).
 - Optional AI rename suggestions need both `LLM_API_KEY` and `LLM_MODEL` (see `apps/web/.env.example`).
 - Server tests need a `better-sqlite3` binding built for the active Node version (`.nvmrc`); after switching Node, run `npm rebuild better-sqlite3` or the `@ynab/server` suite fails with `Module did not self-register`.

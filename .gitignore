@@ -63,6 +63,7 @@ snapshots/*.json
 # Personal budget restructure notes — real names/amounts, NEVER commit.
 docs/housing-restructure-2026-11.md
 apps/web/scripts/replay-housing-restructure.ts
+apps/web/tests/replay-housing-restructure.personal.test.ts
 
 # Local YNAB4 source path for `yarn db:import:latest` — personal, NEVER commit.
 .ynab4-source

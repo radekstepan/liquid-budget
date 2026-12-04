@@ -17,9 +17,17 @@ committed.
 The personal housing replay script now preflights every expectation and prints
 one expected-vs-actual drift table (`--check`) before writing, instead of
 aborting at the first mismatch. Normal dry run/apply preflight too; blocking
-drift aborts, informational drift continues. The replay is also idempotent for
-the extra December phantom month and only deletes `-2000` sweeps, while still
-repairing older unlinked transfer legs.
+drift aborts, informational drift continues. The replay is non-destructive: it
+keeps the monthly $2,000 Susie rows, re-points them at Rent Contribution, moves
+`-2000` Rent sweeps to Rent Contribution instead of deleting them, and still
+repairs older unlinked transfer legs. It refuses `DELETE`/`DROP`/`TRUNCATE`;
+anything that would need removing aborts for manual cleanup.
+
+Adds `apps/web/tests/replay-housing-restructure-guard.test.ts`, a value-free
+source guard that fails if the replay ever contains destructive SQL or loses
+its runtime `DELETE`/`DROP`/`TRUNCATE` rejection. The fuller behavioural suite
+lives in the gitignored `apps/web/tests/replay-housing-restructure.personal.test.ts`
+and covers a temp budget copy, the duplicate-leg abort, and the sweep move.
 
 Notes: tooling/docs only — no product behavior change. The replay script and
 housing notes remain gitignored personal data; tracked pieces are the
