@@ -282,6 +282,40 @@ describe("report chart range drag-select", () => {
     expect(queryByRole("button", { name: "Show All Months" })).toBeNull();
   });
 
+  it("restores the From-To range from the URL on mount", () => {
+    window.history.replaceState(null, "", "/reports?from=2025-02&to=2025-03");
+    const months = ["2025-01", "2025-02", "2025-03", "2025-04"];
+    const { getByRole } = render(
+      <ReportsView data={makeTrendsData(months)} month="2025-02" />
+    );
+    expect(getByRole("button", { name: /from month/i }).textContent).toContain("February");
+    expect(getByRole("button", { name: /to month/i }).textContent).toContain("March");
+    expect(getByRole("button", { name: "Show All Months" })).not.toBeNull();
+  });
+
+  it("publishes range changes through onRangeChange", () => {
+    const onRangeChange = vi.fn();
+    const months = ["2025-01", "2025-02", "2025-03", "2025-04"];
+    const { getByRole } = render(
+      <ReportsView
+        data={makeTrendsData(months)}
+        month="2025-02"
+        onRangeChange={onRangeChange}
+      />
+    );
+    // Mount publishes the current range so a reload has something to restore.
+    expect(onRangeChange).toHaveBeenLastCalledWith("2025-01", "2025-04");
+
+    fireEvent.click(getByRole("button", { name: /from month/i }));
+    const feb = document.querySelector('.y-dropdown [data-value="1"]');
+    expect(feb).not.toBeNull();
+    fireEvent.click(feb!);
+    expect(onRangeChange).toHaveBeenLastCalledWith("2025-02", "2025-04");
+
+    fireEvent.click(getByRole("button", { name: "Show All Months" }));
+    expect(onRangeChange).toHaveBeenLastCalledWith("2025-01", "2025-04");
+  });
+
   it("hides the reset link when the selectors return to the full span", () => {
     const months = ["2025-01", "2025-02", "2025-03", "2025-04"];
     const { getByRole, queryByRole } = render(

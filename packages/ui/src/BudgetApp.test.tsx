@@ -76,3 +76,30 @@ describe("BudgetApp page title", () => {
     expect(window.location.pathname).toBe("/transactions/1");
   });
 });
+
+describe("Reports URL range", () => {
+  it("restores the range from a hard-reload URL and mirrors changes back", async () => {
+    window.history.replaceState(null, "", "/reports?from=2026-05&to=2026-06");
+    render(
+      <BudgetApp
+        data={makeSeedBudgetData()}
+        api={stubApi()}
+        initialView="reports"
+      />
+    );
+
+    const fromMonth = await screen.findByRole("button", { name: /from month/i });
+    expect(fromMonth).toHaveTextContent("May");
+    expect(screen.getByRole("button", { name: /to month/i })).toHaveTextContent("June");
+
+    fireEvent.click(fromMonth);
+    const april = document.querySelector('.y-dropdown [data-value="3"]');
+    expect(april).not.toBeNull();
+    fireEvent.click(april!);
+
+    await waitFor(() =>
+      expect(window.location.search).toContain("from=2026-04")
+    );
+    expect(window.location.search).toContain("to=2026-06");
+  });
+});

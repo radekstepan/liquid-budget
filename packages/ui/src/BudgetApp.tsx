@@ -43,6 +43,7 @@ import { Inspector } from "./Inspector.js";
 import { BudgetView } from "./BudgetView.js";
 import { TransactionsView } from "./TransactionsView.js";
 import { ReportsView } from "./ReportsView.js";
+import { buildReportsUrl } from "./reportRangeUrl.js";
 import { SettingsView } from "./SettingsView.js";
 import { MenuSettingsView } from "./MenuSettingsView.js";
 import { ThemesView } from "./ThemesView.js";
@@ -212,6 +213,27 @@ export function BudgetApp({
     setAccountFilter,
     initialMonth,
   });
+
+  // Reports owns its From/To range, but mirrors it into the URL as a query
+  // string so a hard reload restores it. replaceState keeps filter tweaks out
+  // of the back/forward history; view navigation (useBudgetUrlSync) still
+  // rewrites the path and drops the query when leaving Reports.
+  const updateReportsUrl = useCallback((from: string, to: string) => {
+    if (typeof window === "undefined") return;
+    if (!window.location.pathname.startsWith("/reports")) return;
+    const next = buildReportsUrl(
+      window.location.pathname,
+      window.location.search,
+      from,
+      to
+    );
+    if (`${window.location.pathname}${window.location.search}` === next) return;
+    try {
+      window.history.replaceState(null, "", next);
+    } catch {
+      // URL sync is cosmetic; the in-memory range already drives the view.
+    }
+  }, []);
 
   const isBudgetView = view === "budget";
 
@@ -642,6 +664,7 @@ export function BudgetApp({
                 maxYear={maxYear}
                 resetKey={reportsResetKey}
                 onSelectTransaction={handleSelectTransactionFromReport}
+                onRangeChange={updateReportsUrl}
               />
             )}
           </ErrorBoundary>

@@ -20,6 +20,7 @@ import { NetWorthReport } from "./NetWorthReport.js";
 import { SurplusReport } from "./SurplusReport.js";
 import { SpendingReport, type SpendingItem } from "./SpendingReport.js";
 import { SpendingTrendsReport } from "./SpendingTrendsReport.js";
+import { parseReportRange } from "./reportRangeUrl.js";
 import { useLocalStorage } from "./useLocalStorage.js";
 
 type SubTab = "trends" | "spending" | "networth" | "surplus";
@@ -38,6 +39,7 @@ export const ReportsView = memo(function ReportsView({
   maxYear,
   resetKey,
   onSelectTransaction,
+  onRangeChange,
 }: {
   data: BudgetData;
   month: string;
@@ -48,6 +50,7 @@ export const ReportsView = memo(function ReportsView({
   maxYear?: number;
   resetKey?: number;
   onSelectTransaction?: (transaction: Transaction) => void;
+  onRangeChange?: (start: string, end: string) => void;
 }) {
   const allMonths = useMemo(() => {
     const thisMonth = todayISO().slice(0, 7);
@@ -65,9 +68,19 @@ export const ReportsView = memo(function ReportsView({
   const defaultStart = allMonths[0] ?? month;
   const defaultEnd = allMonths[allMonths.length - 1] ?? month;
 
-  const [userCustomizedRange, setUserCustomizedRange] = useState(false);
-  const [startMonth, setStartMonth] = useState<string>(defaultStart);
-  const [endMonth, setEndMonth] = useState<string>(defaultEnd);
+  // A hard reload of /reports?from=YYYY-MM&to=YYYY-MM restores the range.
+  // Read once on mount so later navigation (which clears the query) falls
+  // back to the computed defaults instead of reviving an old range.
+  const [initialRange] = useState(() =>
+    typeof window === "undefined" ? {} : parseReportRange(window.location.search)
+  );
+  const [userCustomizedRange, setUserCustomizedRange] = useState(
+    () => initialRange.from !== undefined || initialRange.to !== undefined
+  );
+  const [startMonth, setStartMonth] = useState<string>(
+    () => initialRange.from ?? defaultStart
+  );
+  const [endMonth, setEndMonth] = useState<string>(() => initialRange.to ?? defaultEnd);
   const [sub, setSub] = useLocalStorage<SubTab>(
     "ynab:reports:subTab",
     "trends",
@@ -92,6 +105,12 @@ export const ReportsView = memo(function ReportsView({
       setEndMonth(defaultEnd);
     }
   }, [resetKey, defaultStart, defaultEnd]);
+
+  // Publish every range change (selector, chart drag, reset) so the shell can
+  // mirror it into the URL. Optional so the view stays usable in isolation.
+  useEffect(() => {
+    onRangeChange?.(startMonth, endMonth);
+  }, [onRangeChange, startMonth, endMonth]);
 
   const { year: startYear, month0: startMonth0 } = parseMonthKey(startMonth);
   const { year: endYear, month0: endMonth0 } = parseMonthKey(endMonth);

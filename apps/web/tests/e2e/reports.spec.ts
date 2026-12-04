@@ -50,6 +50,22 @@ test("changing the selectors narrows the range and re-totals Spending Trends", a
   expect(narrowTotal).not.toBe(fullTotal);
 });
 
+test("the From-To range is written to the URL and survives a hard reload", async ({ page }) => {
+  const pickMonth = async (label: RegExp, value: string) => {
+    await page.getByRole("button", { name: label }).click();
+    await page.locator(`.y-dropdown [data-value="${value}"]`).click();
+  };
+  // Seed default range is Apr-Jun 2026; narrow it to May-Jun.
+  await pickMonth(/from month/i, "4");
+  await pickMonth(/to month/i, "5");
+  await expect(page).toHaveURL(/\/reports\?from=2026-05&to=2026-06$/);
+
+  await page.reload();
+  await waitForReady(page);
+  await expect(page.getByRole("button", { name: /from month/i })).toContainText("May");
+  await expect(page.getByRole("button", { name: /to month/i })).toContainText("June");
+});
+
 test("Spending by Category tab renders the Sankey flow and toggles view, dimension, and merge threshold", async ({ page }) => {
   await page.getByRole("button", { name: "Spending by Category", exact: true }).click();
   const panel = page.locator(".y-panel-head").filter({ hasText: "Spending by Category" }).locator("..");
