@@ -12,8 +12,9 @@
 - `yarn e2e:headed` / `yarn e2e:ui` / `yarn e2e:install` - headed run / interactive UI / install browsers
 - `yarn db:reset` - rebuild + wipe the dev database (`budget.db`)
 - `yarn db:migrate` - rebuild + apply pending migrations to the dev database
-- `yarn db:import` - run the CSV import script (`apps/web/scripts/do-import.ts` via tsx)
-- `yarn db:replay-housing` - re-apply the Nov-2026 housing restructure to this machine's `budget.db` (idempotent; the script is git-ignored personal data, see `docs/housing-restructure-2026-11.md`)
+- `yarn db:import` - import `./backup.y4backup` via `apps/web/scripts/do-import.ts` (tsx)
+- `yarn db:import:latest` - find the newest `.y4backup` (`.ynab4-source`, `YNAB4_PACKAGE_DIR`, `YNAB4_BACKUP`, or `--source`), safety-back up `budget.db`, copy it to `backup.y4backup`, and import; add `--dry-run`, `--replay`, or `--replay-apply`
+- `yarn db:replay-housing` / `:check` / `:apply` - preflight/dry-run, full drift report, or apply the Nov-2026 housing restructure to this machine's `budget.db` (idempotent; the script is git-ignored personal data, see `docs/housing-restructure-2026-11.md`)
 - `yarn db:generate` - regenerate Drizzle migrations from the schema
 - `yarn coverage` - coverage reports (per-workspace thresholds enforced)
 - `yarn check:artifacts` - fail if any `.db`/`y4backup`/CSV artifact is git-tracked
@@ -39,5 +40,6 @@
 - Agent sessions need `--sandbox-network enabled` (or `--disable-sandbox`) at launch to run `yarn e2e` — the default network sandbox denies `listen()`, so `next start` fails with `EPERM` on port 3100. Even with networking, the sandboxed Chromium headless shell can SIGSEGV at `browserType.launch` (all browser specs fail identically, API-contract specs pass) — that is an environment block, not a regression; confirm `yarn e2e` in a normal terminal.
 - `/api/reset` returns 403 unless `RESET_ENABLED=true`.
 - `DATABASE_URL` overrides the DB path; unit tests use `:memory:`.
+- YNAB4 import wipes the budget: `yarn db:import:latest` refuses while port 3000 is listening, makes a safety copy of `budget.db`, and preserves the old `backup.y4backup` before importing.
 - Optional AI rename suggestions need both `LLM_API_KEY` and `LLM_MODEL` (see `apps/web/.env.example`).
 - Server tests need a `better-sqlite3` binding built for the active Node version (`.nvmrc`); after switching Node, run `npm rebuild better-sqlite3` or the `@ynab/server` suite fails with `Module did not self-register`.
