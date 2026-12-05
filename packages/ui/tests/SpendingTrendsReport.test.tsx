@@ -131,6 +131,47 @@ describe("SpendingTrendsReport", () => {
     probe.remove();
   });
 
+  it("keeps a category's color when it becomes the only one left", () => {
+    const data = makeTestData();
+    render(<SpendingTrendsReport data={data} startMonth="2026-04" endMonth="2026-06" />);
+
+    fireEvent.click(screen.getByText("Everyday Expenses"));
+
+    // Group view: Groceries spends more than Fuel, so Fuel is colorAt(1).
+    const fuelRow = screen.getByText("Fuel").closest("tr")!;
+    expect(fuelRow.style.getPropertyValue("--row-accent")).toBe(colorAt(1));
+
+    // Drilled into Fuel alone: still colorAt(1), not reset to colorAt(0).
+    fireEvent.click(fuelRow);
+
+    const fills = Array.from(
+      document.querySelectorAll("svg.overflow-visible rect[fill-opacity]")
+    ).map((r) => r.getAttribute("fill")?.toLowerCase());
+    expect(fills.length).toBeGreaterThan(0);
+    fills.forEach((fill) => expect(fill).toBe(colorAt(1).toLowerCase()));
+
+    const txnTable = document.querySelector("table.y-table") as HTMLElement;
+    expect(txnTable.style.getPropertyValue("--row-accent")).toBe(colorAt(1));
+  });
+
+  it("gives a group's only category the group's color", () => {
+    const data = makeTestData();
+    data.categories = data.categories.filter((c) => c.id !== 11);
+    data.transactions = data.transactions.filter((t) => t.categoryId !== 11);
+    render(<SpendingTrendsReport data={data} startMonth="2026-04" endMonth="2026-06" />);
+
+    fireEvent.click(screen.getByText("Everyday Expenses"));
+
+    // All Categories: Monthly Bills ($3,600) is colorAt(0), Everyday ($630)
+    // is colorAt(1). The group's sole category takes that group color.
+    const groceriesRow = screen.getByText("Groceries").closest("tr")!;
+    expect(groceriesRow.style.getPropertyValue("--row-accent")).toBe(colorAt(1));
+
+    fireEvent.click(groceriesRow);
+    const txnTable = document.querySelector("table.y-table") as HTMLElement;
+    expect(txnTable.style.getPropertyValue("--row-accent")).toBe(colorAt(1));
+  });
+
   it("drills down to subcategories when a master category is clicked", () => {
     const data = makeTestData();
     render(<SpendingTrendsReport data={data} startMonth="2026-04" endMonth="2026-06" />);

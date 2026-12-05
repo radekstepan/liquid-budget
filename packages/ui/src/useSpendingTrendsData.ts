@@ -159,14 +159,49 @@ export function useSpendingTrendsData({
     });
   }, [data, startMonth, endMonth, drillGroupId, drillCategoryId, activeCategoryIds]);
 
-  // Color mapping: assign a stable color to each constituent
+  // Color mapping: assign a stable color by spend rank at each level. When a
+  // drill level shows a lone constituent, keep the color it had in the parent
+  // view — a category viewed alone stays its group-row color, and a group's
+  // only category keeps the group's own color from the All Categories view.
   const colorMap = useMemo(() => {
+    const allLevelColor = (groupId: number): string | null => {
+      const all = computeSpendingTrends(data, startMonth, endMonth, { activeCategoryIds });
+      const idx = all.constituents.findIndex((c) => c.id === groupId);
+      return idx >= 0 ? colorAt(idx) : null;
+    };
+    const groupLevelColor = (groupId: number, categoryId: number): string | null => {
+      const group = computeSpendingTrends(data, startMonth, endMonth, {
+        drillGroupId: groupId,
+        activeCategoryIds,
+      });
+      const idx = group.constituents.findIndex((c) => c.id === categoryId);
+      if (idx < 0) return null;
+      // The group's only category is effectively the group itself.
+      return group.constituents.length === 1 ? allLevelColor(groupId) : colorAt(idx);
+    };
+
+    let parentColor: string | null = null;
+    if (
+      trends.drillLevel === "group" &&
+      trends.constituents.length === 1 &&
+      trends.currentGroupId != null
+    ) {
+      parentColor = allLevelColor(trends.currentGroupId);
+    } else if (
+      trends.drillLevel === "category" &&
+      trends.currentGroupId != null &&
+      trends.currentCategoryId != null
+    ) {
+      parentColor = groupLevelColor(trends.currentGroupId, trends.currentCategoryId);
+    }
+
     const map = new Map<number, string>();
     trends.constituents.forEach((c, idx) => {
-      map.set(c.id, colorAt(idx));
+      const inherited = trends.constituents.length === 1 ? parentColor : null;
+      map.set(c.id, inherited ?? colorAt(idx));
     });
     return map;
-  }, [trends.constituents]);
+  }, [trends, data, startMonth, endMonth, activeCategoryIds]);
 
   // Transactions list for single-category drilldown or month filter
   const transactions: Transaction[] = useMemo(() => {

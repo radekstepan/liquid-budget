@@ -207,6 +207,11 @@ export function SpendingTrendsReport({
 
   const empty = !trends.months.some((m) => m.total !== 0);
 
+  // The single-category level has no colored rows of its own; carry the
+  // category's inherited color onto its transaction table's hover edge.
+  const categoryAccent =
+    trends.currentCategoryId != null ? colorMap.get(trends.currentCategoryId) : undefined;
+
   return (
     <Panel
       title="Spending Trends"
@@ -530,6 +535,7 @@ export function SpendingTrendsReport({
               onClearMonth={handleClearMonth}
               accountMap={accountMap}
               onSelectTransaction={onSelectTransaction}
+              rowAccent={categoryAccent}
             />
           </div>
         ) : (

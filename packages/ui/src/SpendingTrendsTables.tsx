@@ -106,6 +106,7 @@ export const CategoryTransactionsTable = memo(function CategoryTransactionsTable
   onClearMonth,
   accountMap,
   onSelectTransaction,
+  rowAccent,
 }: {
   categoryName: string | null | undefined;
   transactions: Transaction[];
@@ -113,6 +114,8 @@ export const CategoryTransactionsTable = memo(function CategoryTransactionsTable
   onClearMonth: () => void;
   accountMap: Map<number, string>;
   onSelectTransaction?: (transaction: Transaction) => void;
+  /** Category color for the hover edge at the single-category level. */
+  rowAccent?: string;
 }) {
   return (
     <div className="flex flex-col h-full min-h-0">
@@ -150,7 +153,13 @@ export const CategoryTransactionsTable = memo(function CategoryTransactionsTable
             No transactions found for this timeframe.
           </div>
         ) : (
-          <table className="y-table w-full min-w-full" style={{ minWidth: 560 }}>
+          <table
+            className="y-table w-full min-w-full"
+            style={{
+              minWidth: 560,
+              ...(rowAccent ? { "--row-accent": rowAccent } : {}),
+            } as CSSProperties}
+          >
             <thead className="y-thead y-thead--sticky">
               <tr>
                 <th style={{ width: 85, minWidth: 85 }}>Date</th>
