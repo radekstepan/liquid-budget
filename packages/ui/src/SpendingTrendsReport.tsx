@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useCallback, useRef, type ReactNode } from "react";
+import { useId, useCallback, useEffect, useRef, type ReactNode } from "react";
 import type { BudgetData, Transaction } from "@ynab/logic";
 import { fmt, MONTHS, parseMonthKey } from "@ynab/logic";
 import { Button, Panel, Icon, Tooltip } from "@ynab/theme";
@@ -78,6 +78,34 @@ export function SpendingTrendsReport({
     colorMap,
     scaleMode,
   });
+
+  // Shared by the ↑ Up button and its ArrowUp shortcut: category steps back
+  // out to its group, group steps back to All Categories.
+  const handleGoUp = useCallback(() => {
+    if (trends.drillLevel === "category") handleGoToGroup();
+    else if (trends.drillLevel === "group") handleGoToAll();
+  }, [trends.drillLevel, handleGoToAll, handleGoToGroup]);
+
+  // The shortcut only exists while drilled in (same visibility as the
+  // button). Editable targets, modifiers, open dialogs/listboxes are left
+  // alone so ArrowUp never steals keys from a field or a dropdown.
+  useEffect(() => {
+    if (trends.drillLevel === "all") return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "ArrowUp") return;
+      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) {
+        return;
+      }
+      if (document.querySelector('[role="dialog"], [role="listbox"]')) return;
+      e.preventDefault();
+      handleGoUp();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [trends.drillLevel, handleGoUp]);
 
   const pushHover = useRafThrottledSet(setHover);
 
@@ -238,10 +266,8 @@ export function SpendingTrendsReport({
                 size="sm"
                 variant="default"
                 className="ml-2 h-[22px] px-2 text-[10.5px]"
-                onClick={() => {
-                  if (trends.drillLevel === "category") handleGoToGroup();
-                  else handleGoToAll();
-                }}
+                aria-keyshortcuts="ArrowUp"
+                onClick={handleGoUp}
               >
                 ↑ Up
               </Button>
