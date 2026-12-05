@@ -1620,8 +1620,11 @@ button.y-pill:hover {
 .y-row:hover td {
   background: var(--y-row-hover);
 }
+/* The hover edge is blue by default. Rows that name their own accent
+   (`--row-accent`, e.g. a category's swatch color in Spending Trends) tint
+   the edge to match; everything else about the hover state stays put. */
 .y-row:hover td:first-child {
-  box-shadow: inset 3px 0 0 var(--y-blue);
+  box-shadow: inset 3px 0 0 var(--row-accent, var(--y-blue));
 }
 .y-row--warn td {
   background: #fdf3dd;

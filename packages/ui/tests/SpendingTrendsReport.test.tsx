@@ -105,6 +105,32 @@ describe("SpendingTrendsReport", () => {
     expect(svg).not.toBeNull();
   });
 
+  it("tints the row hover edge with the category swatch color", () => {
+    const data = makeTestData();
+    render(<SpendingTrendsReport data={data} startMonth="2026-04" endMonth="2026-06" />);
+
+    const rows = Array.from(
+      document.querySelectorAll("table.y-table tbody tr.y-row")
+    ) as HTMLElement[];
+    const monthly = rows.find((r) => r.textContent?.includes("Monthly Bills"))!;
+    const everyday = rows.find((r) => r.textContent?.includes("Everyday Expenses"))!;
+
+    // Constituents sort by total desc: Monthly Bills is colorAt(0),
+    // Everyday Expenses colorAt(1).
+    expect(monthly.style.getPropertyValue("--row-accent")).toBe(colorAt(0));
+    expect(everyday.style.getPropertyValue("--row-accent")).toBe(colorAt(1));
+
+    // The accent is the same color as the little square in the row.
+    const swatch = everyday.querySelector("span.inline-block") as HTMLElement;
+    const probe = document.createElement("span");
+    probe.style.background = everyday.style.getPropertyValue("--row-accent");
+    document.body.appendChild(probe);
+    expect(getComputedStyle(probe).backgroundColor).toBe(
+      getComputedStyle(swatch).backgroundColor
+    );
+    probe.remove();
+  });
+
   it("drills down to subcategories when a master category is clicked", () => {
     const data = makeTestData();
     render(<SpendingTrendsReport data={data} startMonth="2026-04" endMonth="2026-06" />);

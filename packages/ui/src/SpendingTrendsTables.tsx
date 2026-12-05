@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useState } from "react";
+import { memo, useState, type CSSProperties } from "react";
 import type { Transaction, SpendingTrendsConstituent } from "@ynab/logic";
 import { fmt, num, monthLabel } from "@ynab/logic";
 import { Button, Tooltip } from "@ynab/theme";
@@ -47,6 +47,7 @@ export const ConstituentTable = memo(function ConstituentTable({
             <tr
               key={c.id}
               className={`y-row ${idx % 2 === 1 ? "alt" : ""} ${isHovered ? "is-sel" : ""} cursor-pointer group`}
+              style={{ "--row-accent": color } as CSSProperties}
               onMouseEnter={() => {
                 setLocalHoverId(c.id);
                 onHoverId?.(c.id);
