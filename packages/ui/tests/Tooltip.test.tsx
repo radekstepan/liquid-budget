@@ -149,6 +149,24 @@ describe("Tooltip", () => {
     expect(classes).not.toContain("inline-flex");
   });
 
+  it("preserves line breaks in multi-line tips (e.g. account notes)", () => {
+    // `whitespace-normal` collapsed note newlines into spaces. `pre-line`
+    // keeps explicit breaks while still collapsing runs of spaces and
+    // wrapping at the bubble's max width. Multi-line text is left-aligned
+    // so wrapped note lines read as a block.
+    render(
+      <Tooltip tip={"Rent account\nPaid on the 1st"}>
+        <button type="button">Cash</button>
+      </Tooltip>
+    );
+    fireEvent.mouseOver(screen.getByRole("button", { name: "Cash" }).closest(".y-tip-wrap")!);
+    const tip = screen.getByRole("tooltip");
+    const classes = tip.className.split(/\s+/);
+    expect(classes).toContain("whitespace-pre-line");
+    expect(classes).toContain("text-left");
+    expect(tip.textContent).toBe("Rent account\nPaid on the 1st");
+  });
+
   it("renders no bubble when the tip is empty (wrapper stays for DOM stability)", () => {
     // The wrapper span is always rendered — even with an empty tip — so
     // stateful children (e.g. BudgetView's inline amount input) keep a

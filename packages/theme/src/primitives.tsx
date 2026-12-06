@@ -1299,7 +1299,7 @@ export const Tooltip: React.FC<{
           <span
             ref={tipRef}
             role="tooltip"
-            className="y-tip pointer-events-none fixed left-0 top-0 z-[80] w-max max-w-[min(320px,calc(100vw-16px))] whitespace-normal text-center"
+            className="y-tip pointer-events-none fixed left-0 top-0 z-[80] w-max max-w-[min(320px,calc(100vw-16px))] whitespace-pre-line text-left"
             style={
               pos
                 ? { left: pos.left, top: pos.top, transform: "translateX(-50%)" }
