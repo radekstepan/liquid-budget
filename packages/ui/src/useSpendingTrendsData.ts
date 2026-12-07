@@ -5,6 +5,7 @@ import type { Dispatch, RefObject, SetStateAction } from "react";
 import type { BudgetData, Category, SpendingTrendsResult, Transaction } from "@ynab/logic";
 import { computeSpendingTrends, getSpendingTransactions } from "@ynab/logic";
 import { colorAt } from "./chartUtils.js";
+import { categoryIdsKey, reportMemo } from "./reportMemo.js";
 import { useLocalStorage } from "./useLocalStorage.js";
 
 export type SpendingTrendsDataArgs = {
@@ -150,30 +151,52 @@ export function useSpendingTrendsData({
     return () => document.removeEventListener("mousedown", handleDown);
   }, [filterOpen]);
 
-  // Compute spending trends data based on current drill & filter
+  // Compute spending trends data based on current drill & filter. The memo
+  // cache is keyed on the budget revision, so switching report tabs or
+  // returning to a previous filter reuses the result instead of re-scanning
+  // every transaction.
   const trends: SpendingTrendsResult = useMemo(() => {
-    return computeSpendingTrends(data, startMonth, endMonth, {
-      drillGroupId,
-      drillCategoryId,
-      activeCategoryIds,
-    });
+    const ids = categoryIdsKey(activeCategoryIds);
+    return reportMemo(
+      data,
+      `trends|${startMonth}|${endMonth}|${drillGroupId ?? ""}|${drillCategoryId ?? ""}|${ids}`,
+      () =>
+        computeSpendingTrends(data, startMonth, endMonth, {
+          drillGroupId,
+          drillCategoryId,
+          activeCategoryIds,
+        })
+    );
   }, [data, startMonth, endMonth, drillGroupId, drillCategoryId, activeCategoryIds]);
 
   // Color mapping: assign a stable color by spend rank at each level. When a
   // drill level shows a lone constituent, keep the color it had in the parent
   // view — a category viewed alone stays its group-row color, and a group's
   // only category keeps the group's own color from the All Categories view.
+  //
+  // Parent lookups reuse the very same memoized passes instead of re-running
+  // computeSpendingTrends: the group drill's lone-category case is the
+  // "all" pass, and the category drill's case is the parent group's pass.
+  // They are only requested when the current level actually needs them.
   const colorMap = useMemo(() => {
+    const ids = categoryIdsKey(activeCategoryIds);
     const allLevelColor = (groupId: number): string | null => {
-      const all = computeSpendingTrends(data, startMonth, endMonth, { activeCategoryIds });
+      const all = reportMemo(data, `trends|${startMonth}|${endMonth}|||${ids}`, () =>
+        computeSpendingTrends(data, startMonth, endMonth, { activeCategoryIds })
+      );
       const idx = all.constituents.findIndex((c) => c.id === groupId);
       return idx >= 0 ? colorAt(idx) : null;
     };
     const groupLevelColor = (groupId: number, categoryId: number): string | null => {
-      const group = computeSpendingTrends(data, startMonth, endMonth, {
-        drillGroupId: groupId,
-        activeCategoryIds,
-      });
+      const group = reportMemo(
+        data,
+        `trends|${startMonth}|${endMonth}|${groupId}||${ids}`,
+        () =>
+          computeSpendingTrends(data, startMonth, endMonth, {
+            drillGroupId: groupId,
+            activeCategoryIds,
+          })
+      );
       const idx = group.constituents.findIndex((c) => c.id === categoryId);
       if (idx < 0) return null;
       // The group's only category is effectively the group itself.
@@ -206,12 +229,18 @@ export function useSpendingTrendsData({
   // Transactions list for single-category drilldown or month filter
   const transactions: Transaction[] = useMemo(() => {
     if (trends.drillLevel !== "category" && !selectedMonth) return [];
-    return getSpendingTransactions(data, startMonth, endMonth, {
-      groupId: drillGroupId,
-      categoryId: drillCategoryId,
-      month: selectedMonth,
-      activeCategoryIds,
-    });
+    const ids = categoryIdsKey(activeCategoryIds);
+    return reportMemo(
+      data,
+      `txns|${startMonth}|${endMonth}|${drillGroupId ?? ""}|${drillCategoryId ?? ""}|${selectedMonth ?? ""}|${ids}`,
+      () =>
+        getSpendingTransactions(data, startMonth, endMonth, {
+          groupId: drillGroupId,
+          categoryId: drillCategoryId,
+          month: selectedMonth,
+          activeCategoryIds,
+        })
+    );
   }, [data, startMonth, endMonth, drillGroupId, drillCategoryId, selectedMonth, activeCategoryIds, trends.drillLevel]);
 
   const accountMap = useMemo(() => new Map(data.accounts.map((a) => [a.id, a.name])), [data.accounts]);

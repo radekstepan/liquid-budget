@@ -12,15 +12,14 @@ import {
   computeIncomeBreakdown,
   computeMonthlySankeySeries,
   computeSpendingGroupFlow,
-  type NetWorthPoint,
-  type SurplusMonthPoint,
 } from "@ynab/logic";
 import { Button, Icon, Toolbar, Select, Tabs, Tooltip } from "@ynab/theme";
 import { NetWorthReport } from "./NetWorthReport.js";
 import { SurplusReport } from "./SurplusReport.js";
-import { SpendingReport, type SpendingItem } from "./SpendingReport.js";
+import { SpendingReport } from "./SpendingReport.js";
 import { SpendingTrendsReport } from "./SpendingTrendsReport.js";
 import { parseReportRange } from "./reportRangeUrl.js";
+import { reportMemo } from "./reportMemo.js";
 import { useLocalStorage } from "./useLocalStorage.js";
 
 type SubTab = "trends" | "spending" | "networth" | "surplus";
@@ -31,6 +30,141 @@ const SUB_TABS: { key: SubTab; label: string }[] = [
   { key: "networth", label: "Net Worth" },
   { key: "surplus", label: "Cash Flow" },
 ];
+
+/**
+ * Per-tab report wrappers.
+ *
+ * Each tab's aggregations are expensive on a large budget (a merchant Sankey
+ * is a full transaction scan), so they are computed in the mounted tab's own
+ * component — never eagerly for all four tabs — and memoized per budget
+ * revision and range (`reportMemo`). Switching tabs therefore pays only for
+ * the tab being shown, and switching back reuses the previous result.
+ */
+function ConnectedSpendingReport({
+  data,
+  startMonth,
+  endMonth,
+}: {
+  data: BudgetData;
+  startMonth: string;
+  endMonth: string;
+}) {
+  const range = `${startMonth}|${endMonth}`;
+  const categoryFlow = useMemo(
+    () =>
+      reportMemo(data, `flow|categories|${range}`, () =>
+        computeSpendingGroupFlow(data, startMonth, endMonth, "categories")
+      ),
+    [data, range, startMonth, endMonth]
+  );
+  const merchantFlow = useMemo(
+    () =>
+      reportMemo(data, `flow|merchants|${range}`, () =>
+        computeSpendingGroupFlow(data, startMonth, endMonth, "merchants")
+      ),
+    [data, range, startMonth, endMonth]
+  );
+  const income = useMemo(
+    () =>
+      reportMemo(data, `income|${range}`, () =>
+        computeIncomeBreakdown(data, startMonth, endMonth)
+      ),
+    [data, range, startMonth, endMonth]
+  );
+  const categorySeries = useMemo(
+    () =>
+      reportMemo(data, `series|categories|${range}`, () =>
+        computeMonthlySankeySeries(data, startMonth, endMonth, "categories")
+      ),
+    [data, range, startMonth, endMonth]
+  );
+  const merchantSeries = useMemo(
+    () =>
+      reportMemo(data, `series|merchants|${range}`, () =>
+        computeMonthlySankeySeries(data, startMonth, endMonth, "merchants")
+      ),
+    [data, range, startMonth, endMonth]
+  );
+  // Budget view ordering: groups by group.sort, categories group-major.
+  const groupOrder = useMemo(
+    () => [...data.groups].sort((a, b) => a.sort - b.sort).map((g) => g.name),
+    [data.groups]
+  );
+  const categoryOrder = useMemo(() => {
+    const groupRank = new Map(data.groups.map((g) => [g.id, g.sort]));
+    return [...data.categories]
+      .sort(
+        (a, b) =>
+          (groupRank.get(a.groupId) ?? 0) - (groupRank.get(b.groupId) ?? 0) ||
+          a.sort - b.sort
+      )
+      .map((c) => c.name);
+  }, [data.groups, data.categories]);
+
+  return (
+    <div className="h-full p-4">
+      <SpendingReport
+        categoryFlow={categoryFlow}
+        merchantFlow={merchantFlow}
+        income={income}
+        categorySeries={categorySeries}
+        merchantSeries={merchantSeries}
+        groupOrder={groupOrder}
+        categoryOrder={categoryOrder}
+      />
+    </div>
+  );
+}
+
+function ConnectedNetWorthReport({
+  data,
+  startMonth,
+  endMonth,
+  onRangeChange,
+}: {
+  data: BudgetData;
+  startMonth: string;
+  endMonth: string;
+  onRangeChange?: (start: string, end: string) => void;
+}) {
+  const points = useMemo(
+    () =>
+      reportMemo(data, `networth|${startMonth}|${endMonth}`, () =>
+        computeNetWorthReport(data, startMonth, endMonth)
+      ),
+    [data, startMonth, endMonth]
+  );
+  return (
+    <div className="h-full p-4">
+      <NetWorthReport points={points} onRangeChange={onRangeChange} />
+    </div>
+  );
+}
+
+function ConnectedSurplusReport({
+  data,
+  startMonth,
+  endMonth,
+  onRangeChange,
+}: {
+  data: BudgetData;
+  startMonth: string;
+  endMonth: string;
+  onRangeChange?: (start: string, end: string) => void;
+}) {
+  const points = useMemo(
+    () =>
+      reportMemo(data, `surplus|${startMonth}|${endMonth}`, () =>
+        computeMonthlySurplus(data, startMonth, endMonth)
+      ),
+    [data, startMonth, endMonth]
+  );
+  return (
+    <div className="h-full p-4">
+      <SurplusReport points={points} onRangeChange={onRangeChange} />
+    </div>
+  );
+}
 
 export const ReportsView = memo(function ReportsView({
   data,
@@ -172,63 +306,6 @@ export const ReportsView = memo(function ReportsView({
     setEndMonth(defaultEnd);
   }, [defaultStart, defaultEnd]);
 
-  const categoryFlow = useMemo(
-    () => computeSpendingGroupFlow(data, actualStart, actualEnd, "categories"),
-    [data, actualStart, actualEnd]
-  );
-
-  const merchantFlow = useMemo(
-    () => computeSpendingGroupFlow(data, actualStart, actualEnd, "merchants"),
-    [data, actualStart, actualEnd]
-  );
-
-  const incomeItems: SpendingItem[] = useMemo(
-    () => computeIncomeBreakdown(data, actualStart, actualEnd),
-    [data, actualStart, actualEnd]
-  );
-
-  // Monthly series behind each spending flow: the Sankey funds spending
-  // chronologically from these (see computeMonthlySankeySeries), so a hover
-  // spotlights only income that could actually have funded the spending.
-  const categorySeries = useMemo(
-    () => computeMonthlySankeySeries(data, actualStart, actualEnd, "categories"),
-    [data, actualStart, actualEnd]
-  );
-
-  const merchantSeries = useMemo(
-    () => computeMonthlySankeySeries(data, actualStart, actualEnd, "merchants"),
-    [data, actualStart, actualEnd]
-  );
-
-  // Budget view group order (by group.sort, like the Budget view itself) —
-  // the Spending Sankey's "Group" sort mode orders its middle column by this.
-  const groupOrder = useMemo(
-    () => [...data.groups].sort((a, b) => a.sort - b.sort).map((g) => g.name),
-    [data.groups]
-  );
-
-  // Budget view category order (group-major: groups by group.sort, then
-  // categories by cat.sort within each group) — the Spending Sankey's
-  // "Group" sort mode orders categories within their parent group by this.
-  const categoryOrder = useMemo(() => {
-    const groupRank = new Map(data.groups.map((g) => [g.id, g.sort]));
-    return [...data.categories]
-      .sort(
-        (a, b) =>
-          (groupRank.get(a.groupId) ?? 0) - (groupRank.get(b.groupId) ?? 0) ||
-          a.sort - b.sort
-      )
-      .map((c) => c.name);
-  }, [data.groups, data.categories]);
-
-  const netWorthData: NetWorthPoint[] = useMemo(() => {
-    return computeNetWorthReport(data, actualStart, actualEnd);
-  }, [data, actualStart, actualEnd]);
-
-  const surplusData: SurplusMonthPoint[] = useMemo(() => {
-    return computeMonthlySurplus(data, actualStart, actualEnd);
-  }, [data, actualStart, actualEnd]);
-
   return (
     <div className="flex h-full flex-col">
       <Toolbar>
@@ -333,29 +410,25 @@ export const ReportsView = memo(function ReportsView({
         )}
 
         {sub === "spending" && (
-          <div className="h-full p-4">
-            <SpendingReport
-              categoryFlow={categoryFlow}
-              merchantFlow={merchantFlow}
-              income={incomeItems}
-              categorySeries={categorySeries}
-              merchantSeries={merchantSeries}
-              groupOrder={groupOrder}
-              categoryOrder={categoryOrder}
-            />
-          </div>
+          <ConnectedSpendingReport data={data} startMonth={actualStart} endMonth={actualEnd} />
         )}
 
         {sub === "networth" && (
-          <div className="h-full p-4">
-            <NetWorthReport points={netWorthData} onRangeChange={handleRangeChange} />
-          </div>
+          <ConnectedNetWorthReport
+            data={data}
+            startMonth={actualStart}
+            endMonth={actualEnd}
+            onRangeChange={handleRangeChange}
+          />
         )}
 
         {sub === "surplus" && (
-          <div className="h-full p-4">
-            <SurplusReport points={surplusData} onRangeChange={handleRangeChange} />
-          </div>
+          <ConnectedSurplusReport
+            data={data}
+            startMonth={actualStart}
+            endMonth={actualEnd}
+            onRangeChange={handleRangeChange}
+          />
         )}
       </div>
     </div>
