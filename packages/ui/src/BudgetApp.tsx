@@ -626,6 +626,10 @@ export function BudgetApp({
                 onSelectedIdsChange={setSelectedTransactionIds}
                 selectedRecurringIds={selectedRecurringIds}
                 onSelectedRecurringIdsChange={setSelectedRecurringIds}
+                editingTransactionId={
+                  modal.kind === "editTransaction" ? modal.transactionId : null
+                }
+                editingRecurringId={modal.kind === "editRecurring" ? modal.recurringId : null}
                 onEditFilter={(q) => {
                   setSearchInitialQuery(q);
                   setSearchOpen(true);

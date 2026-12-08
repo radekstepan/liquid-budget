@@ -11,6 +11,7 @@ export function ScheduledDrawer({
   state,
   data,
   accountFilter,
+  editingRecurringId,
   onAddRecurring,
   onAddRecurringTransfer,
   onEditRecurring,
@@ -20,6 +21,7 @@ export function ScheduledDrawer({
   state: RegisterState;
   data: RegisterData;
   accountFilter: number | null;
+  editingRecurringId?: number | null;
   onAddRecurring?: () => void;
   onAddRecurringTransfer?: () => void;
   onEditRecurring?: (id: number) => void;
@@ -184,7 +186,11 @@ export function ScheduledDrawer({
                   </tr>
                 ) : (
                   scheduledRows.map((r, idx) => {
-                    const isScheduledSelected = selectedRecurringIds.has(r.id);
+                    const isScheduledChecked = selectedRecurringIds.has(r.id);
+                    // The row open in the edit modal highlights like a
+                    // checked row, without checking its checkbox.
+                    const isScheduledSelected =
+                      isScheduledChecked || r.id === editingRecurringId;
                     const flavour = recurringFlavour(r, r.subTransactions ?? []);
                     const sourceName = accountById.get(r.accountId)?.name ?? "";
                     const destName =
@@ -244,7 +250,7 @@ export function ScheduledDrawer({
                           <input
                             type="checkbox"
                             aria-label={`Select scheduled transaction ${r.payee || r.id}`}
-                            checked={isScheduledSelected}
+                            checked={isScheduledChecked}
                             onChange={() => {}}
                             onClick={(e) => toggleRecurringRowSelect(r.id, e)}
                             className="rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer align-middle"

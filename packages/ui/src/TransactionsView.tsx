@@ -58,9 +58,15 @@ export const TransactionsView = memo(function TransactionsView({
   onBulkDeleteRecurring,
   onEditFilter,
   onClearFilter,
+  editingTransactionId,
+  editingRecurringId,
 }: {
   data: BudgetData;
   accountFilter: number | null;
+  /** Id of the row currently open in an edit modal (if any). The row renders
+      with the checked-row highlight but its checkbox stays unchecked. */
+  editingTransactionId?: number | null;
+  editingRecurringId?: number | null;
   focusTransaction?: { id: number; nonce: number } | null;
   externalFilter?: {
     payee?: string;
@@ -168,6 +174,7 @@ export const TransactionsView = memo(function TransactionsView({
         budgetData={data}
         accountFilter={accountFilter}
         externalFilter={externalFilter}
+        editingTransactionId={editingTransactionId}
         onGoToTransfer={onGoToTransfer}
         onAdd={onAdd}
         onEdit={onEdit}
@@ -189,6 +196,7 @@ export const TransactionsView = memo(function TransactionsView({
           state={state}
           data={registerData}
           accountFilter={accountFilter}
+          editingRecurringId={editingRecurringId}
           onAddRecurring={onAddRecurring}
           onAddRecurringTransfer={onAddRecurringTransfer}
           onEditRecurring={onEditRecurring}

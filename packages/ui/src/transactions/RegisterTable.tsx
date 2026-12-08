@@ -17,6 +17,7 @@ export function RegisterTable({
   budgetData,
   accountFilter,
   externalFilter,
+  editingTransactionId,
   onGoToTransfer,
   onAdd,
   onEdit,
@@ -28,6 +29,7 @@ export function RegisterTable({
   data: RegisterData;
   budgetData: BudgetData;
   accountFilter: number | null;
+  editingTransactionId?: number | null;
   externalFilter?: {
     payee?: string;
     categoryId?: number | null;
@@ -196,7 +198,9 @@ export function RegisterTable({
                   const isChildRow = t.parentId != null && !isIncoming;
                   // Sub-rows are display-only: no checkbox, no highlight, even
                   // if a stale id lingers in selection state.
-                  const isSelected = !isChildRow && (t.id === selectedId || selectedIds.has(t.id));
+                  const isEditing = !isChildRow && t.id === editingTransactionId;
+                  const isSelected =
+                    !isChildRow && (t.id === selectedId || selectedIds.has(t.id) || isEditing);
                   const isChecked = !isChildRow && selectedIds.has(t.id);
                   const effAmt = isIncoming ? -t.amount : t.amount;
                   const effStatus = isIncoming ? (t.transferStatus ?? t.status) : t.status;
