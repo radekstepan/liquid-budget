@@ -448,9 +448,11 @@ export function insightAbsDiff(
  * spend through day N is compared against the average spend through day N
  * of the prior months. Categories with no baseline spend through day N
  * (nothing due yet in either period) are suppressed instead of being
- * reported as bogus savings; categories with $0 spend against a positive
- * baseline are reported with -100% so the UI can render them as "$0".
- * Completed past months always compare full month vs full-month average.
+ * reported as bogus savings, and so are categories with $0 spend so far:
+ * mid-month $0 means "not paid yet", not a saving, and would outrank real
+ * spend deviations. Completed past months always compare full month vs
+ * full-month average, and there a $0 month against a positive baseline is
+ * reported with -100% so the UI can render it as "$0".
  */
 export function computeMonthlyInsights(
   data: BudgetData,

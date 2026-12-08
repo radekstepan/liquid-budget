@@ -147,9 +147,12 @@ export function countAvailableBaselineMonths(
 /**
  * Evaluate per-category trends against the `divisor`-month baseline average.
  * Mid-month net-refund spend is timing noise (returns posted before the
- * corresponding purchases) and skipped; exact $0 against a positive baseline
- * is kept as an informative "$0" row. Near-zero changes under
- * `minPctChange` are noise, not trends. Unsorted; caller sorts/fallbacks.
+ * corresponding purchases) and skipped, as is mid-month $0 spend: before the
+ * month closes, $0 means "not paid yet" (e.g. a bill due later), not a real
+ * saving, and it would outrank genuine spend deviations. Exact $0 against a
+ * positive baseline is only kept for completed months, where it renders as an
+ * informative "$0" row. Near-zero changes under `minPctChange` are noise,
+ * not trends. Unsorted; caller sorts/fallbacks.
  */
 export function buildTrendInsights(
   maps: InsightSpendMaps,
@@ -177,9 +180,11 @@ export function buildTrendInsights(
       const avg3mo = Math.round(totalPriorSpend / divisor);
       if (avg3mo > 0) {
         // Mid-month net-refund spend is timing noise (returns posted
-        // before the corresponding purchases). Exact $0 is kept: against
-        // a positive baseline it renders as an informative "$0" row.
-        if (cutoffDay != null && currentSpend < 0) continue;
+        // before the corresponding purchases), and so is mid-month $0:
+        // it means "not paid yet", not a saving. Exact $0 is only kept
+        // for completed months, where against a positive baseline it
+        // renders as an informative "$0" row.
+        if (cutoffDay != null && currentSpend <= 0) continue;
         const pct = Math.round(((currentSpend - avg3mo) / avg3mo) * 100);
         // Near-zero changes are noise, not trends.
         if (Math.abs(pct) < minPctChange) continue;

@@ -525,20 +525,43 @@ describe("computeMonthlyInsights month-to-date alignment", () => {
     expect(groceries?.pctChange).toBe(200);
   });
 
-  it("shows zero-spend categories as -100% (rendered as $0) against a positive MTD baseline", () => {
+  it("suppresses zero-spend categories mid-month as not-yet-paid timing noise", () => {
     const data = makeMtdData();
     // Remove the June groceries trip: $0 MTD vs $200 MTD baseline.
     data.transactions = data.transactions.filter((t) => t.id !== 10);
     const insights = computeMonthlyInsights(data, "2026-06", undefined, {
       asOfDate: "2026-06-15",
     });
-    const groceries = insights.find((i) => i.categoryName === "Groceries");
-    expect(groceries?.amount).toBe(0);
-    expect(groceries?.avgAmount).toBe(20000);
-    expect(groceries?.pctChange).toBe(-100);
-    expect(groceries?.basis).toBe("mtd");
+    // $0 mid-month means "not paid yet", not a saving — hidden even against
+    // a positive MTD baseline, until the month closes.
+    expect(insights.find((i) => i.categoryName === "Groceries")).toBeUndefined();
     // Condo Fees has no MTD baseline either (nothing due yet), so it stays hidden.
     expect(insights.find((i) => i.categoryName === "Condo Fees")).toBeUndefined();
+    expect(insights).toHaveLength(1);
+    expect(insights[0]?.type).toBe("clean");
+  });
+
+  it("surfaces real MTD overspend above an unpaid bill with a positive MTD baseline", () => {
+    const data = makeMtdData();
+    // Condo Fees paid early (5th) in prior months, so the MTD baseline is
+    // positive; the June payment just hasn't been made yet.
+    for (const t of data.transactions) {
+      if (t.categoryId === 10) t.date = `${t.date.slice(0, 8)}05`;
+    }
+    // Groceries overspend MTD: $600 vs the $200 MTD baseline.
+    data.transactions.push(
+      { id: 11, accountId: 1, categoryId: 11, date: "2026-06-08", payee: "Market", memo: "", amount: "-40000", status: "c" },
+    );
+    const insights = computeMonthlyInsights(data, "2026-06", undefined, {
+      asOfDate: "2026-06-15",
+    });
+    // The unpaid $500 bill would be the largest absolute move ($500 > $400),
+    // but "not paid yet" is timing noise: only the real spend shows.
+    expect(insights.find((i) => i.categoryName === "Condo Fees")).toBeUndefined();
+    expect(insights).toHaveLength(1);
+    expect(insights[0]?.categoryName).toBe("Groceries");
+    expect(insights[0]?.amount).toBe(60000);
+    expect(insights[0]?.pctChange).toBe(200);
   });
 
   it("suppresses mid-month net-refund spend as timing noise", () => {
