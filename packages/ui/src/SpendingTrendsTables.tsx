@@ -46,7 +46,7 @@ export const ConstituentTable = memo(function ConstituentTable({
           return (
             <tr
               key={c.id}
-              className={`y-row ${idx % 2 === 1 ? "alt" : ""} ${isHovered ? "is-sel" : ""} cursor-pointer group`}
+              className={`y-row ${idx % 2 === 1 ? "alt" : ""} ${isHovered ? "is-hover" : ""} cursor-pointer group`}
               style={{ "--row-accent": color } as CSSProperties}
               onMouseEnter={() => {
                 setLocalHoverId(c.id);
@@ -177,7 +177,7 @@ export const CategoryTransactionsTable = memo(function CategoryTransactionsTable
                 return (
                   <tr
                     key={t.id}
-                    className={`y-row ${idx % 2 === 1 ? "alt" : ""} cursor-pointer hover:bg-[var(--y-row-sel)]`}
+                    className={`y-row ${idx % 2 === 1 ? "alt" : ""} cursor-pointer`}
                     onClick={() => onSelectTransaction?.(t)}
                     aria-label={`Click to view transaction in ${accountMap.get(t.accountId) ?? "Account"}`}
                   >

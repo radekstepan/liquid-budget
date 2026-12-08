@@ -2754,7 +2754,7 @@ describe("SpendingReport", () => {
     expect(row).toHaveStyle({ background: "transparent" });
     fireEvent.mouseMove(row, { clientX: 400, clientY: 200 });
     // The hovered row highlights; its siblings do not.
-    expect(row).toHaveStyle({ background: "var(--y-row-sel)" });
+    expect(row).toHaveStyle({ background: "var(--y-row-hover)" });
     expect(sibling).toHaveStyle({ background: "transparent" });
     const tip = within(document.querySelector(".y-tip")! as unknown as HTMLElement);
     expect(tip.getByText("Mortgage Interest")).toBeInTheDocument();
@@ -3879,7 +3879,7 @@ describe("SpendingReport", () => {
     const row = tracks[1]!.parentElement!;
     fireEvent.mouseMove(row, { clientX: 400, clientY: 240 });
     expect(document.querySelector(".y-tip")).toBeInTheDocument();
-    expect(row.style.background).toBe("var(--y-row-sel)");
+    expect(row.style.background).toBe("var(--y-row-hover)");
     const overlayAfter = tracks[1]!.querySelector('[data-testid="bars-bucket-hatch"]')!;
     expect(overlayAfter.querySelector("rect")!.getAttribute("fill")).toBe(
       `url(#${SANKEY_BUCKET_HATCH_ID})`

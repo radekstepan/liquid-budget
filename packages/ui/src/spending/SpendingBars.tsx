@@ -56,7 +56,7 @@ export function SpendingBars({
                 <div
                   key={`${r.i}:${r.bucket === true ? "bucket" : "row"}:${r.name}`}
                   className="group flex cursor-default items-center gap-3 rounded-[4px] px-2 py-[7px] transition-colors"
-                  style={{ background: isHover ? "var(--y-row-sel)" : "transparent" }}
+                  style={{ background: isHover ? "var(--y-row-hover)" : "transparent" }}
                   onMouseMove={(e) => pushHover({ kind: "bar", idx: r.i, x: e.clientX, y: e.clientY })}
                   onMouseLeave={() => pushHover(null)}
                 >

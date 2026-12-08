@@ -17,7 +17,8 @@ export type ThemeId =
   | "wine"
   | "mocha"
   | "graphite"
-  | "onyx";
+  | "onyx"
+  | "atlas";
 
 export const THEME_IDS: readonly ThemeId[] = [
   "classic",
@@ -29,6 +30,7 @@ export const THEME_IDS: readonly ThemeId[] = [
   "mocha",
   "graphite",
   "onyx",
+  "atlas",
 ];
 
 export const DEFAULT_THEME_ID: ThemeId = "classic";
@@ -46,6 +48,12 @@ export type ThemeMeta = {
     sideBot: string;
     accent: string;
   };
+  /**
+   * Whether the sidebar renders a texture over its gradient (via the
+   * `--y-pat*` layers) and the preview card shows a pattern miniature.
+   * Absent/false means a clean gradient.
+   */
+  hasPattern?: boolean;
 };
 
 export const THEMES: readonly ThemeMeta[] = [
@@ -54,6 +62,7 @@ export const THEMES: readonly ThemeMeta[] = [
     label: "Classic Blue",
     description: "The original YNAB4 cyan-blue linen.",
     swatches: { sideTop: "#2e99c7", sideBot: "#2b95c4", accent: "#2f7fb0" },
+    hasPattern: true,
   },
   {
     id: "midnight",
@@ -102,6 +111,13 @@ export const THEMES: readonly ThemeMeta[] = [
     label: "Onyx",
     description: "Near-black sidebar with a slate accent.",
     swatches: { sideTop: "#33373c", sideBot: "#26292d", accent: "#3f4a55" },
+  },
+  {
+    id: "atlas",
+    label: "Atlas",
+    description: "Deep indigo sidebar traced with faint topographic contours.",
+    swatches: { sideTop: "#3b3663", sideBot: "#252242", accent: "#5750b3" },
+    hasPattern: true,
   },
 ];
 

@@ -57,7 +57,7 @@ describe("ConstituentTable (ui-split slice 5)", () => {
 
   it("drills on row click and highlights the hovered row", () => {
     const { onDrill } = renderTable({ hoveredId: 2 });
-    expect(screen.getByLabelText("Click to drill down into Rent").closest("tr")?.className).toContain("is-sel");
+    expect(screen.getByLabelText("Click to drill down into Rent").closest("tr")?.className).toContain("is-hover");
     fireEvent.click(screen.getByLabelText("Click to drill down into Groceries"));
     expect(onDrill).toHaveBeenCalledTimes(1);
     expect(onDrill).toHaveBeenCalledWith(1);

@@ -14,7 +14,7 @@ export const metadata: Metadata = {
  * the default. Mirrors the ids in `packages/theme/src/themes.ts` (kept as a
  * static string so it can run synchronously during parsing).
  */
-const THEME_INIT_SCRIPT = `!function(){try{var v=null;try{v=JSON.parse(localStorage.getItem("ynab:theme:id")||"null")}catch(e){}if(v==="classic"||v==="midnight"||v==="ocean"||v==="forest"||v==="ember"||v==="wine"||v==="mocha"||v==="graphite"||v==="onyx"){document.documentElement.setAttribute("data-theme",v)}}catch(e){}}();`;
+const THEME_INIT_SCRIPT = `!function(){try{var v=null;try{v=JSON.parse(localStorage.getItem("ynab:theme:id")||"null")}catch(e){}if(v==="classic"||v==="midnight"||v==="ocean"||v==="forest"||v==="ember"||v==="wine"||v==="mocha"||v==="graphite"||v==="onyx"||v==="atlas"){document.documentElement.setAttribute("data-theme",v)}}catch(e){}}();`;
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

@@ -18,8 +18,8 @@ function ThemePreview({ theme }: { theme: ThemeMeta }) {
           background: `linear-gradient(180deg, ${sideTop} 0%, ${sideBot} 100%)`,
         }}
       >
-        {theme.id === "classic" && (
-          <div className="y-theme-pattern y-theme-pattern--classic" />
+        {theme.hasPattern && (
+          <div className={`y-theme-pattern y-theme-pattern--${theme.id}`} />
         )}
         <div
           className="relative h-[5px] w-[70%] rounded-[2px]"

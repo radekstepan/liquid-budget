@@ -79,18 +79,18 @@ describe("ThemesView", () => {
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
 
-  it("previews the linen check on the classic card only", () => {
+  it("previews a pattern overlay on patterned theme cards only", () => {
     render(<ThemesView themeId="classic" onSelect={() => {}} />);
     for (const theme of THEMES) {
       const radio = screen.getByRole("radio", { name: theme.label });
       const previews = (radio as HTMLElement).querySelectorAll(
         ".y-theme-pattern"
       );
-      if (theme.id === "classic") {
+      if (theme.hasPattern) {
         expect(previews).toHaveLength(1);
-        expect(previews[0]?.classList.contains("y-theme-pattern--classic")).toBe(
-          true
-        );
+        expect(
+          previews[0]?.classList.contains(`y-theme-pattern--${theme.id}`)
+        ).toBe(true);
       } else {
         expect(
           previews.length,
@@ -138,9 +138,9 @@ describe("theme sidebar patterns (theme CSS contract)", () => {
     }
   });
 
-  it("leaves every non-classic theme pattern-free (clean gradient)", () => {
+  it("leaves pattern-free themes pattern-free (clean gradient)", () => {
     for (const theme of THEMES) {
-      if (theme.id === "classic") continue;
+      if (theme.id === "classic" || theme.hasPattern) continue;
       const block = themeBlock(theme.id);
       expect(block, `missing [data-theme="${theme.id}"] block`).not.toBeNull();
       for (const v of ["--y-pat1-img: none", "--y-pat2-img: none"]) {
@@ -149,6 +149,22 @@ describe("theme sidebar patterns (theme CSS contract)", () => {
           `[data-theme="${theme.id}"] should disable the pattern layer (${v})`
         ).toContain(v);
       }
+    }
+  });
+
+  it("gives every patterned non-classic theme its own pattern layers", () => {
+    for (const theme of THEMES) {
+      if (theme.id === "classic" || !theme.hasPattern) continue;
+      const block = themeBlock(theme.id);
+      expect(block, `missing [data-theme="${theme.id}"] block`).not.toBeNull();
+      expect(
+        block!,
+        `[data-theme="${theme.id}"] should define its layer-1 pattern`
+      ).toContain("--y-pat1-img: url(");
+      expect(
+        block!,
+        `[data-theme="${theme.id}"] should define its layer-2 pattern`
+      ).toContain("--y-pat2-img: url(");
     }
   });
 
@@ -170,11 +186,13 @@ describe("theme sidebar patterns (theme CSS contract)", () => {
     }
   });
 
-  it("defines a preview miniature for the classic linen only", () => {
-    expect(css).toContain(".y-theme-pattern--classic");
+  it("defines a preview miniature for patterned themes only", () => {
     for (const theme of THEMES) {
-      if (theme.id === "classic") continue;
-      expect(css).not.toContain(`.y-theme-pattern--${theme.id}`);
+      if (theme.hasPattern) {
+        expect(css).toContain(`.y-theme-pattern--${theme.id}`);
+      } else {
+        expect(css).not.toContain(`.y-theme-pattern--${theme.id}`);
+      }
     }
   });
 });

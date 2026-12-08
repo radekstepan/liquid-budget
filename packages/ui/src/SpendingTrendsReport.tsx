@@ -390,7 +390,7 @@ export function SpendingTrendsReport({
                       {currentGroupCats.map((c) => (
                         <label
                           key={c.id}
-                          className="flex items-center gap-1.5 text-[11px] text-[var(--y-ink-soft)] cursor-pointer hover:text-[var(--y-ink)] select-none px-1 py-0.5 rounded hover:bg-[var(--y-row-sel)]"
+                          className="flex items-center gap-1.5 text-[11px] text-[var(--y-ink-soft)] cursor-pointer hover:text-[var(--y-ink)] select-none px-1 py-0.5 rounded hover:bg-[var(--y-row-hover)]"
                         >
                           <input
                             type="checkbox"

@@ -32,6 +32,7 @@ test("offers every theme with Classic Blue active by default", async ({
     "Mocha",
     "Graphite",
     "Onyx",
+    "Atlas",
   ]) {
     await expect(page.getByRole("radio", { name: label })).toBeVisible();
   }

@@ -31,9 +31,10 @@
   --y-side-neg: #ff9d8b;
 
   /* --- sidebar pattern, layer 1 + 2 (classic: fine linen weave) ---
-     Only classic renders a pattern; every other theme sets both
-     images to `none` and lets its clean vertical gradient show.
-     The body's two fixed pseudo-elements render them (see below). */
+     Only patterned themes (see `hasPattern` in themes.ts) render a
+     texture; every other theme sets both images to `none` and lets
+     its clean vertical gradient show. The body's two fixed
+     pseudo-elements render them (see below). */
   --y-pat1-img: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 760' preserveAspectRatio='none'><defs><filter id='linen-main' x='-10%25' y='-10%25' width='120%25' height='120%25' color-interpolation-filters='sRGB'><feTurbulence type='fractalNoise' baseFrequency='0.007 0.48' numOctaves='2' seed='17' stitchTiles='stitch' result='horizontal'/><feTurbulence type='fractalNoise' baseFrequency='0.44 0.009' numOctaves='2' seed='41' stitchTiles='stitch' result='vertical'/><feBlend in='horizontal' in2='vertical' mode='multiply' result='woven'/><feComponentTransfer in='woven'><feFuncR type='linear' slope='.52' intercept='.24'/><feFuncG type='linear' slope='.52' intercept='.24'/><feFuncB type='linear' slope='.52' intercept='.24'/></feComponentTransfer></filter></defs><rect width='100%25' height='100%25' fill='%23808080' filter='url(%23linen-main)'/></svg>");
   --y-pat1-size: 100vw 100vh;
   --y-pat1-repeat: no-repeat;
@@ -258,6 +259,38 @@
   --y-pat2-img: none;
 }
 
+[data-theme="atlas"] {
+  --y-side-top: #3b3663;
+  --y-side-bot: #252242;
+  --y-side-edge: #14121f;
+  --y-side-ink: #e9e8f4;
+  --y-side-ink-dim: #bab7d4;
+  --y-side-sel-top: #7d75c6;
+  --y-side-sel-bot: #4c4593;
+  --y-blue: #5750b3;
+  --y-blue-dark: #3e3884;
+  --y-blue-pale: #dedbf3;
+  --y-accent-top: #6a63c6;
+  --y-accent-edge: #2c2760;
+  --y-row-sel: #d7d3ef;
+  --y-row-hover: #f0eefa;
+  /* Layer 1: topographic contours — three hill nests plus long drifting
+     ridge lines, drawn once across the viewport. White strokes at a low
+     overlay opacity so they read as a faint survey-map etching. */
+  --y-pat1-img: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 760' preserveAspectRatio='none'><g fill='none' stroke='white'><g stroke-width='1.4'><path d='M60,180 C60,110 140,80 210,90 C290,100 350,150 340,220 C330,290 260,330 180,320 C110,312 60,250 60,180 Z'/><path d='M95,185 C95,135 155,112 210,120 C265,128 305,165 298,215 C291,265 240,292 185,286 C135,280 95,235 95,185 Z'/><path d='M130,188 C130,155 170,140 208,145 C246,150 272,175 267,208 C262,240 228,258 190,254 C155,250 130,222 130,188 Z'/><path d='M160,190 C160,172 182,162 205,165 C228,168 242,182 239,200 C236,218 216,228 194,226 C173,223 160,208 160,190 Z'/><path d='M660,560 C660,490 740,460 810,470 C890,480 950,530 940,600 C930,670 860,710 780,700 C710,692 660,630 660,560 Z'/><path d='M695,565 C695,515 755,492 810,500 C865,508 905,545 898,595 C891,645 840,672 785,666 C735,660 695,615 695,565 Z'/><path d='M730,568 C730,538 770,524 808,529 C846,534 872,559 867,592 C862,624 828,642 790,638 C755,634 730,600 730,568 Z'/><path d='M762,570 C762,556 780,549 800,551 C820,553 832,565 830,580 C828,595 812,603 794,601 C777,599 762,585 762,570 Z'/><path d='M800,125 C800,85 860,65 910,72 C960,79 995,110 990,150 C985,190 940,212 890,206 C845,200 800,165 800,125 Z'/><path d='M830,128 C830,104 868,92 902,97 C936,102 958,122 954,148 C950,174 918,188 886,184 C856,180 830,154 830,128 Z'/></g><g stroke-width='1.1'><path d='M-20,420 C200,380 320,460 520,430 C720,400 860,460 1020,420'/><path d='M-20,500 C220,455 340,540 540,505 C740,470 880,540 1020,495'/><path d='M-20,120 C180,90 300,150 480,120 C660,90 800,150 1020,110'/><path d='M-20,660 C200,630 380,700 580,665 C780,630 900,690 1020,650'/></g></g></svg>");
+  --y-pat1-size: 100vw 100vh;
+  --y-pat1-repeat: no-repeat;
+  --y-pat1-opacity: 0.14;
+  --y-pat1-blend: overlay;
+  /* Layer 2: fine isotropic film grain so the indigo field never looks
+     flat next to the crisp contour strokes. */
+  --y-pat2-img: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 760' preserveAspectRatio='none'><defs><filter id='atlas-grain' x='-10%25' y='-10%25' width='120%25' height='120%25' color-interpolation-filters='sRGB'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' seed='7' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter></defs><rect width='100%25' height='100%25' fill='%23808080' filter='url(%23atlas-grain)'/></svg>");
+  --y-pat2-size: 100vw 100vh;
+  --y-pat2-repeat: no-repeat;
+  --y-pat2-opacity: 0.07;
+  --y-pat2-blend: overlay;
+}
+
 html,
 body,
 #root {
@@ -313,9 +346,9 @@ body::after {
 }
 
 /* ---------- theme preview pattern (Themes settings cards) ----------
-   Miniature of the classic linen check, drawn a touch stronger than
-   the real thing so it reads at card size. Other themes show a
-   clean gradient and render no overlay. */
+   Miniatures of each patterned theme's texture, drawn a touch stronger
+   than the real thing so they read at card size. Pattern-free themes
+   show a clean gradient and render no overlay. */
 .y-theme-pattern {
   position: absolute;
   inset: 0;
@@ -328,6 +361,11 @@ body::after {
       transparent 1px 3px
     ),
     repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.08) 0 1px, transparent 1px 3px);
+}
+.y-theme-pattern--atlas {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='20 70 370 270'><g fill='none' stroke='white' stroke-width='4' opacity='0.55'><path d='M60,180 C60,110 140,80 210,90 C290,100 350,150 340,220 C330,290 260,330 180,320 C110,312 60,250 60,180 Z'/><path d='M95,185 C95,135 155,112 210,120 C265,128 305,165 298,215 C291,265 240,292 185,286 C135,280 95,235 95,185 Z'/><path d='M130,188 C130,155 170,140 208,145 C246,150 272,175 267,208 C262,240 228,258 190,254 C155,250 130,222 130,188 Z'/><path d='M160,190 C160,172 182,162 205,165 C228,168 242,182 239,200 C236,218 216,228 194,226 C173,223 160,208 160,190 Z'/></g></svg>");
+  background-size: cover;
+  background-position: center;
 }
 
 .y-font {
@@ -1617,13 +1655,17 @@ button.y-pill:hover {
 .y-row.alt td {
   background: var(--y-row-alt);
 }
-.y-row:hover td {
+.y-row:hover td,
+.y-row.is-hover td {
   background: var(--y-row-hover);
 }
 /* The hover edge is blue by default. Rows that name their own accent
    (`--row-accent`, e.g. a category's swatch color in Spending Trends) tint
-   the edge to match; everything else about the hover state stays put. */
-.y-row:hover td:first-child {
+   the edge to match; everything else about the hover state stays put.
+   `is-hover` mirrors `:hover` for JS-driven highlights (e.g. a Spending
+   Trends row lit from its chart segment) where no mouse is over the row. */
+.y-row:hover td:first-child,
+.y-row.is-hover td:first-child {
   box-shadow: inset 3px 0 0 var(--row-accent, var(--y-blue));
 }
 .y-row--warn td {
