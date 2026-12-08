@@ -1641,6 +1641,18 @@ button.y-pill:hover {
   background: var(--y-row);
   vertical-align: middle;
 }
+/* Checkbox cells (register + scheduled tables, header + body): the input is
+   a block box centered in the cell, so its position never depends on font
+   strut metrics the way inline `vertical-align: middle` does — that drifted
+   up to ~1px per font and sat visibly off the text row on some systems. */
+.y-table .y-check-cell {
+  vertical-align: middle;
+  text-align: center;
+}
+.y-table .y-check-cell > input[type="checkbox"] {
+  display: block;
+  margin: 0 auto;
+}
 /* Payees Manager rows: the full list renders so the scrollbar reflects the
    true list size from first paint, while the browser skips layout/paint for
    off-screen rows until they scroll near. Every row is a fixed 31px (22px

@@ -131,7 +131,7 @@ export function ScheduledDrawer({
             <table className="y-table y-scheduled-table w-full text-left bg-white" style={{ background: "#ffffff" }}>
               <thead className="y-thead--sticky">
                 <tr>
-                  <th style={{ width: 34, minWidth: 34, textAlign: "center", padding: "4px 6px" }}>
+                  <th style={{ width: 34, minWidth: 34, textAlign: "center", padding: "4px 6px" }} className="y-check-cell">
                     <input
                       type="checkbox"
                       aria-label="Select all scheduled transactions"
@@ -143,7 +143,7 @@ export function ScheduledDrawer({
                           setSelectedRecurringIds(new Set(scheduledRows.map((r) => r.id)));
                         }
                       }}
-                      className="rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer align-middle"
+                      className="rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
                     />
                   </th>
                   {hasScheduledFlag && <th style={{ width: 32 }} className="text-center">Flag</th>}
@@ -244,7 +244,7 @@ export function ScheduledDrawer({
                       >
                         <td
                           style={{ width: 34, minWidth: 34, textAlign: "center", padding: "4px 6px" }}
-                          className="text-center"
+                          className="text-center y-check-cell"
                           onClick={(e) => toggleRecurringRowSelect(r.id, e)}
                         >
                           <input
@@ -253,7 +253,7 @@ export function ScheduledDrawer({
                             checked={isScheduledChecked}
                             onChange={() => {}}
                             onClick={(e) => toggleRecurringRowSelect(r.id, e)}
-                            className="rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer align-middle"
+                            className="rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
                           />
                         </td>
                         {hasScheduledFlag && (

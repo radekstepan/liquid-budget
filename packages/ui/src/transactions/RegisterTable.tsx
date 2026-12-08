@@ -89,15 +89,14 @@ export function RegisterTable({
             <tr>
               <th
                 style={{ width: 34, minWidth: 34, textAlign: "center", padding: "4px 6px" }}
-                className="text-center"
+                className="text-center y-check-cell"
               >
                 <input
                   type="checkbox"
                   aria-label="Select all transactions"
                   checked={allVisibleSelected}
                   onChange={toggleSelectAll}
-                  className="rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer align-middle inline-block"
-                  style={{ verticalAlign: "middle", margin: "0 auto", display: "inline-block" }}
+                  className="rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
                 />
               </th>
               {hasFlagColumn && (
@@ -263,7 +262,7 @@ export function RegisterTable({
                     >
                       <td
                         style={{ width: 34, minWidth: 34, textAlign: "center", padding: "4px 6px" }}
-                        className="text-center"
+                        className="text-center y-check-cell"
                         onClick={(e) => {
                           if (!isChildRow) toggleRowSelect(t.id, e);
                           else e.stopPropagation();
@@ -276,8 +275,7 @@ export function RegisterTable({
                             checked={isChecked}
                             onChange={() => {}}
                             onClick={(e) => toggleRowSelect(t.id, e)}
-                            className="rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer align-middle inline-block"
-                            style={{ verticalAlign: "middle", margin: "0 auto", display: "inline-block" }}
+                            className="rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
                           />
                         )}
                       </td>
