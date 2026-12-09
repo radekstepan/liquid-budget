@@ -18,7 +18,8 @@ export type ThemeId =
   | "mocha"
   | "graphite"
   | "onyx"
-  | "atlas";
+  | "atlas"
+  | "solstice";
 
 export const THEME_IDS: readonly ThemeId[] = [
   "classic",
@@ -31,6 +32,7 @@ export const THEME_IDS: readonly ThemeId[] = [
   "graphite",
   "onyx",
   "atlas",
+  "solstice",
 ];
 
 export const DEFAULT_THEME_ID: ThemeId = "classic";
@@ -117,6 +119,13 @@ export const THEMES: readonly ThemeMeta[] = [
     label: "Atlas",
     description: "Deep indigo sidebar traced with faint topographic contours.",
     swatches: { sideTop: "#3b3663", sideBot: "#252242", accent: "#5750b3" },
+    hasPattern: true,
+  },
+  {
+    id: "solstice",
+    label: "Solstice",
+    description: "Near-black night scattered with colorful festive bokeh.",
+    swatches: { sideTop: "#222a29", sideBot: "#141a1c", accent: "#b83a7e" },
     hasPattern: true,
   },
 ];

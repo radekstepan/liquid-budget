@@ -291,6 +291,38 @@
   --y-pat2-blend: overlay;
 }
 
+[data-theme="solstice"] {
+  --y-side-top: #222a29;
+  --y-side-bot: #141a1c;
+  --y-side-edge: #0b0f10;
+  --y-side-ink: #f0ebee;
+  --y-side-ink-dim: #c2b3bb;
+  --y-side-sel-top: #9a5578;
+  --y-side-sel-bot: #5c2f47;
+  --y-blue: #b83a7e;
+  --y-blue-dark: #8a2859;
+  --y-blue-pale: #f3d9e5;
+  --y-accent-top: #cc4e8d;
+  --y-accent-edge: #671e43;
+  --y-row-sel: #f0d3e0;
+  --y-row-hover: #faf0f4;
+  /* Layer 1: festive bokeh — a dense scatter of soft out-of-focus
+     circles in pink, teal, green, violet and blue, blurred in-SVG and
+     screened gently over the near-black field. */
+  --y-pat1-img: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 760' preserveAspectRatio='none'><defs><filter id='sol-bokeh' x='-20%25' y='-20%25' width='140%25' height='140%25' color-interpolation-filters='sRGB'><feGaussianBlur stdDeviation='6'/></filter></defs><g filter='url(%23sol-bokeh)'><circle cx='60' cy='120' r='24' fill='%23ec4d9c' opacity='0.55'/><circle cx='180' cy='60' r='11' fill='%232ed3b7' opacity='0.5'/><circle cx='230' cy='300' r='16' fill='%233fd97c' opacity='0.45'/><circle cx='90' cy='480' r='13' fill='%239d4edd' opacity='0.5'/><circle cx='200' cy='640' r='20' fill='%234d7cfe' opacity='0.45'/><circle cx='140' cy='220' r='7' fill='%2356ccf2' opacity='0.5'/><circle cx='40' cy='350' r='9' fill='%23ec4d9c' opacity='0.45'/><circle cx='240' cy='540' r='8' fill='%232ed3b7' opacity='0.5'/><circle cx='120' cy='700' r='10' fill='%233fd97c' opacity='0.45'/><circle cx='330' cy='180' r='9' fill='%2356ccf2' opacity='0.5'/><circle cx='420' cy='90' r='15' fill='%23ec4d9c' opacity='0.45'/><circle cx='520' cy='330' r='26' fill='%232ed3b7' opacity='0.4'/><circle cx='640' cy='140' r='11' fill='%233fd97c' opacity='0.5'/><circle cx='360' cy='560' r='8' fill='%2356ccf2' opacity='0.5'/><circle cx='580' cy='620' r='15' fill='%233fd97c' opacity='0.45'/><circle cx='300' cy='420' r='7' fill='%237b4dff' opacity='0.5'/><circle cx='470' cy='220' r='10' fill='%23ec4d9c' opacity='0.45'/><circle cx='600' cy='450' r='9' fill='%234d7cfe' opacity='0.45'/><circle cx='280' cy='80' r='6' fill='%232ed3b7' opacity='0.5'/><circle cx='730' cy='480' r='18' fill='%23b45ae0' opacity='0.5'/><circle cx='830' cy='250' r='13' fill='%23ec4d9c' opacity='0.5'/><circle cx='900' cy='560' r='24' fill='%232ed3b7' opacity='0.4'/><circle cx='960' cy='120' r='9' fill='%237b4dff' opacity='0.5'/><circle cx='770' cy='680' r='11' fill='%23ec4d9c' opacity='0.45'/><circle cx='680' cy='300' r='7' fill='%233fd97c' opacity='0.5'/><circle cx='880' cy='380' r='8' fill='%2356ccf2' opacity='0.5'/><circle cx='700' cy='80' r='10' fill='%234d7cfe' opacity='0.45'/><circle cx='950' cy='700' r='7' fill='%232ed3b7' opacity='0.45'/></g></svg>");
+  --y-pat1-size: 100vw 100vh;
+  --y-pat1-repeat: no-repeat;
+  --y-pat1-opacity: 0.4;
+  --y-pat1-blend: screen;
+  /* Layer 2: frost grain plus sparkle dust — a fine crystalline texture
+     with pinprick stars for winter-night glitter. */
+  --y-pat2-img: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 760' preserveAspectRatio='none'><defs><filter id='sol-frost' x='-10%25' y='-10%25' width='120%25' height='120%25' color-interpolation-filters='sRGB'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' seed='11' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter></defs><rect width='100%25' height='100%25' fill='%23808080' filter='url(%23sol-frost)' opacity='0.5'/><g fill='white'><circle cx='90' cy='250' r='1.6' opacity='0.65'/><circle cx='160' cy='520' r='1.3' opacity='0.55'/><circle cx='240' cy='330' r='1.8' opacity='0.6'/><circle cx='310' cy='120' r='1.2' opacity='0.55'/><circle cx='380' cy='640' r='1.6' opacity='0.6'/><circle cx='470' cy='280' r='1.3' opacity='0.55'/><circle cx='540' cy='470' r='1.7' opacity='0.6'/><circle cx='630' cy='200' r='1.2' opacity='0.55'/><circle cx='710' cy='560' r='1.6' opacity='0.6'/><circle cx='820' cy='350' r='1.3' opacity='0.55'/><circle cx='910' cy='140' r='1.5' opacity='0.6'/><circle cx='950' cy='660' r='1.2' opacity='0.55'/></g></svg>");
+  --y-pat2-size: 100vw 100vh;
+  --y-pat2-repeat: no-repeat;
+  --y-pat2-opacity: 0.16;
+  --y-pat2-blend: screen;
+}
+
 html,
 body,
 #root {
@@ -366,6 +398,53 @@ body::after {
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='20 70 370 270'><g fill='none' stroke='white' stroke-width='4' opacity='0.55'><path d='M60,180 C60,110 140,80 210,90 C290,100 350,150 340,220 C330,290 260,330 180,320 C110,312 60,250 60,180 Z'/><path d='M95,185 C95,135 155,112 210,120 C265,128 305,165 298,215 C291,265 240,292 185,286 C135,280 95,235 95,185 Z'/><path d='M130,188 C130,155 170,140 208,145 C246,150 272,175 267,208 C262,240 228,258 190,254 C155,250 130,222 130,188 Z'/><path d='M160,190 C160,172 182,162 205,165 C228,168 242,182 239,200 C236,218 216,228 194,226 C173,223 160,208 160,190 Z'/></g></svg>");
   background-size: cover;
   background-position: center;
+}
+.y-theme-pattern--solstice {
+  background-image: radial-gradient(
+      circle at 20% 26%,
+      rgba(236, 77, 156, 0.9) 0 6px,
+      transparent 8px
+    ),
+    radial-gradient(
+      circle at 70% 16%,
+      rgba(46, 211, 183, 0.85) 0 5px,
+      transparent 7px
+    ),
+    radial-gradient(
+      circle at 42% 60%,
+      rgba(63, 217, 124, 0.85) 0 7px,
+      transparent 9px
+    ),
+    radial-gradient(
+      circle at 84% 70%,
+      rgba(157, 78, 221, 0.85) 0 5px,
+      transparent 7px
+    ),
+    radial-gradient(
+      circle at 58% 42%,
+      rgba(77, 124, 254, 0.8) 0 4px,
+      transparent 6px
+    ),
+    radial-gradient(
+      circle at 32% 84%,
+      rgba(63, 217, 124, 0.75) 0 3.5px,
+      transparent 5.5px
+    ),
+    radial-gradient(
+      circle at 90% 40%,
+      rgba(86, 204, 242, 0.75) 0 3px,
+      transparent 5px
+    ),
+    radial-gradient(
+      circle at 8% 52%,
+      rgba(236, 77, 156, 0.7) 0 3px,
+      transparent 5px
+    ),
+    radial-gradient(
+      circle at 12% 80%,
+      rgba(255, 255, 255, 0.55) 0 1.5px,
+      transparent 2.5px
+    );
 }
 
 .y-font {
