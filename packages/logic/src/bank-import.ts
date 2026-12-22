@@ -43,6 +43,13 @@ type BankImportConfig = {
    * our import convention is the opposite (outflows negative, inflows positive).
    */
   amountSign?: 1 | -1;
+  /**
+   * Optional column whose presence means the export already uses our sign
+   * convention (Debit negative, Credit positive) and overrides `amountSign`.
+   * Scotiabank's newer online-banking CSV includes a running Balance column
+   * and signed amounts; its older "Status" export flipped the signs.
+   */
+  signedAmountColumn?: string;
 };
 
 export const BANK_IMPORT_CONFIGS: Record<BankImportId, BankImportConfig> = {
@@ -74,6 +81,7 @@ export const BANK_IMPORT_CONFIGS: Record<BankImportId, BankImportConfig> = {
     amountField: "Amount",
     dateConvention: "dmy",
     amountSign: -1,
+    signedAmountColumn: "Balance",
   },
   td: {
     label: "TD (CSV)",
@@ -147,6 +155,8 @@ type FieldIndices = {
   amount: number;
   outflow: number;
   inflow: number;
+  /** True when a `signedAmountColumn` is present, so `amountSign` is skipped. */
+  alreadySigned: boolean;
 };
 
 function resolveHeaderIndices(
@@ -179,7 +189,9 @@ function resolveHeaderIndices(
     inflow = indexOf(cfg.inflowField);
     if (outflow < 0 || inflow < 0) return null;
   }
-  return { date, description, payee, amount, outflow, inflow };
+  const alreadySigned =
+    cfg.signedAmountColumn != null && indexOf(cfg.signedAmountColumn) >= 0;
+  return { date, description, payee, amount, outflow, inflow, alreadySigned };
 }
 
 function resolveHeaderlessIndices(cfg: BankImportConfig): FieldIndices | null {
@@ -204,7 +216,7 @@ function resolveHeaderlessIndices(cfg: BankImportConfig): FieldIndices | null {
     inflow = indexOf(cfg.inflowField);
     if (outflow < 0 || inflow < 0) return null;
   }
-  return { date, description, payee, amount, outflow, inflow };
+  return { date, description, payee, amount, outflow, inflow, alreadySigned: false };
 }
 
 function formatIsoUtc(date: Date): string {
@@ -314,7 +326,8 @@ export function bankTableToCsv(
       const rawAmount = cellAt(row, resolved.amount);
       if (rawAmount !== "") {
         const parsed = parseAmount(rawAmount);
-        amount = parsed == null ? null : parsed * (cfg.amountSign ?? 1);
+        const sign = resolved.alreadySigned ? 1 : (cfg.amountSign ?? 1);
+        amount = parsed == null ? null : parsed * sign;
       }
     } else {
       const rawOutflow = cellAt(row, resolved.outflow);

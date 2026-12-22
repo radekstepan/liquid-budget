@@ -644,6 +644,88 @@ describe("importCsvTransactions", () => {
     expect(afterData.accounts.find((a) => a.id === accountId)?.balance).toBe(String(100000 - 2808));
   });
 
+  it("skips a bank re-import whose stored payee was renamed and whose date drifted from importedPayee", async () => {
+    const accountId = await seedAccount();
+    await createRenameRule(db, {
+      sourcePattern: "Auto-withdrawal by Telus Comm",
+      targetPayee: "Telus",
+    });
+    await db.insert(schema.transactions).values({
+      accountId,
+      date: "2026-12-06",
+      payee: "Telus",
+      memo: "",
+      importedPayee: "Auto-withdrawal by Telus Comm",
+      amount: -9440,
+      status: "c",
+      source: "Imported",
+    });
+
+    const out = await importCsvTransactions(db, {
+      accountId,
+      rows: [
+        row({
+          rowNumber: 2,
+          date: "2026-12-03",
+          payee: "Auto-withdrawal by Telus Comm",
+          memo: "",
+          amountCents: -9440,
+        }),
+      ],
+    });
+    expect(out.count).toBe(0);
+    expect(out.skipped).toHaveLength(1);
+    expect(out.skipped[0]!.reason).toBe("Matches an existing transaction");
+    const data = await getBudgetData(db);
+    expect(data.transactions).toHaveLength(1);
+    expect(data.accounts.find((a) => a.id === accountId)?.balance).toBe("100000");
+  });
+
+  it("skips a bank re-import matching transferImportedPayee on the destination account", async () => {
+    const sourceId = await seedAccount(500000);
+    const [eq] = await db
+      .insert(schema.accounts)
+      .values({
+        name: "EQ Bank",
+        kind: "liquid",
+        groupLabel: "Budget Accounts",
+        balance: 0,
+        onBudget: true,
+        sort: 1,
+      })
+      .returning();
+    await db.insert(schema.transactions).values({
+      accountId: sourceId,
+      transferAccountId: eq!.id,
+      date: "2026-12-16",
+      payee: "Transfer : EQ Bank",
+      memo: "",
+      transferImportedPayee: "Direct deposit from Concur Canada",
+      transferSource: "Imported",
+      amount: -475318,
+      status: "c",
+    });
+
+    const out = await importCsvTransactions(db, {
+      accountId: eq!.id,
+      rows: [
+        row({
+          rowNumber: 2,
+          date: "2026-12-14",
+          payee: "Direct deposit from Concur Canada",
+          memo: "",
+          amountCents: 475318,
+        }),
+      ],
+    });
+    expect(out.count).toBe(0);
+    expect(out.skipped).toHaveLength(1);
+    expect(out.skipped[0]!.reason).toBe("Matches an existing transaction");
+    const data = await getBudgetData(db);
+    expect(data.transactions.filter((t) => t.accountId === eq!.id)).toHaveLength(0);
+    expect(data.accounts.find((a) => a.id === eq!.id)?.balance).toBe("0");
+  });
+
   it("BUG-16: links imported rows to payee entities but leaves them uncategorized without a rename", async () => {
     const accountId = await seedAccount();
     const [g] = await db

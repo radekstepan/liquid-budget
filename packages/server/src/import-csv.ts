@@ -184,6 +184,8 @@ export async function importCsvTransactions(db: Db, input: ImportCsvInput): Prom
         amount: transactions.amount,
         parentId: transactions.parentId,
         transferAccountId: transactions.transferAccountId,
+        importedPayee: transactions.importedPayee,
+        transferImportedPayee: transactions.transferImportedPayee,
       })
       .from(transactions)
       .where(
@@ -269,7 +271,14 @@ export async function importCsvTransactions(db: Db, input: ImportCsvInput): Prom
         amount,
       });
       const isDuplicate = existingFingerprints.matchAndConsume([fp, rawFp]);
-      if (isDuplicate) {
+      const isImportedPayeeDuplicate =
+        !isDuplicate &&
+        existingFingerprints.matchImportedPayeeAndConsume(
+          [rawRow.payee ?? "", rawRow.memo ?? "", row.payee ?? "", row.memo ?? ""],
+          amount,
+          row.date!
+        );
+      if (isDuplicate || isImportedPayeeDuplicate) {
         skipped.push({
           rowNumber: row.rowNumber,
           accountName: account.name,

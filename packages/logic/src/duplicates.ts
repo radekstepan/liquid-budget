@@ -49,6 +49,14 @@ export type DuplicateCountTransaction = {
 const DUPLICATE_FLAG: TransactionDuplicateFlag = "duplicate";
 
 /**
+ * Maximum posting-date drift tolerated when matching a re-imported bank row
+ * against the original descriptor preserved in `imported_payee` /
+ * `transfer_imported_payee`. YNAB4 dates and fresh bank statement dates can
+ * differ by a few business days around weekends/holidays.
+ */
+const IMPORTED_PAYEE_MATCH_WINDOW_DAYS = 7;
+
+/**
  * Per-account count of rows still carrying the internal duplicate marker.
  * The analyzer only flags plain regular rows (never transfers or split
  * legs), so each flagged row counts toward its own account only.
@@ -225,6 +233,19 @@ export class ExistingImportFingerprints {
    * this account, or transfer destinations) are recorded here.
    */
   private fitIdEntries: Array<{ txIndex: number; fitId: string; amount: number; time: number }> = [];
+  /**
+   * Per-transaction raw bank descriptors (`imported_payee` on this account or
+   * `transfer_imported_payee` on the source account of a transfer into this
+   * account). YNAB4 keeps the original bank text here even after the
+   * transaction was renamed or converted to a transfer, so re-importing a
+   * bank statement can still recognize it.
+   */
+  private importedPayeeEntries: Array<{
+    txIndex: number;
+    text: string;
+    amount: number;
+    time: number;
+  }> = [];
 
   add(txIndex: number, keys: string[]): void {
     for (const k of keys) {
@@ -294,6 +315,59 @@ export class ExistingImportFingerprints {
     }
     return false;
   }
+
+  /**
+   * Record a transaction's raw bank descriptor for imported-payee re-import
+   * matching. `amount` is the perspective amount for the target account in
+   * cents (negated for a transfer destination leg). Consumed rows are shared
+   * with the exact fingerprint tracker so every ledger row matches once.
+   */
+  addImportedPayee(txIndex: number, text: string, amount: number, date: string): void {
+    const normalized = normalizeText(text);
+    if (!normalized) return;
+    const time = Date.parse(`${date}T00:00:00Z`);
+    if (Number.isNaN(time)) return;
+    this.importedPayeeEntries.push({
+      txIndex,
+      text: normalized,
+      amount: Math.round(amount),
+      time,
+    });
+  }
+
+  /**
+   * Re-import near-miss branch for rows whose bank descriptor survived in
+   * `imported_payee` / `transfer_imported_payee` while the stored payee/memo
+   * changed (renamed or converted to a transfer). Bank posting dates can shift
+   * by a few days relative to the date stored in YNAB4, so match the same raw
+   * descriptor + amount within ±7 days and consume the ledger row 1-to-1.
+   */
+  matchImportedPayeeAndConsume(
+    texts: readonly string[],
+    amount: number,
+    date: string,
+    maxDays: number = IMPORTED_PAYEE_MATCH_WINDOW_DAYS
+  ): boolean {
+    const normalized = new Set<string>();
+    for (const text of texts) {
+      const n = normalizeText(text ?? "");
+      if (n) normalized.add(n);
+    }
+    if (normalized.size === 0) return false;
+    const time = Date.parse(`${date}T00:00:00Z`);
+    if (Number.isNaN(time)) return false;
+    const amt = Math.round(amount);
+    const windowMs = maxDays * 86400000;
+    for (const e of this.importedPayeeEntries) {
+      if (this.consumedTx.has(e.txIndex)) continue;
+      if (e.amount !== amt) continue;
+      if (!normalized.has(e.text)) continue;
+      if (Math.abs(e.time - time) > windowMs + 1e-9) continue;
+      this.consumedTx.add(e.txIndex);
+      return true;
+    }
+    return false;
+  }
 }
 
 /**
@@ -317,6 +391,8 @@ export function buildExistingImportFingerprints(
     memo?: string | null;
     amount: number | string;
     fitId?: string | null;
+    importedPayee?: string | null;
+    transferImportedPayee?: string | null;
   }>,
   accountNameById?: Map<number, string>,
   renameRules?: RenameRule[]
@@ -348,6 +424,9 @@ export function buildExistingImportFingerprints(
         })
       );
       fitAmount = amt;
+      if (t.importedPayee?.trim()) {
+        tracker.addImportedPayee(i, t.importedPayee, amt, t.date);
+      }
       if (renameRules && renameRules.length > 0) {
         const renamed = applyRenameRules(renameRules, t.payee);
         if (renamed !== t.payee) {
@@ -368,6 +447,9 @@ export function buildExistingImportFingerprints(
       // The incoming amount is opposite in sign to the stored transfer row.
       const destAmount = -amt;
       fitAmount = destAmount;
+      if (t.transferImportedPayee?.trim()) {
+        tracker.addImportedPayee(i, t.transferImportedPayee, destAmount, t.date);
+      }
       keys.push(
         duplicateFingerprint({
           accountId,
@@ -449,6 +531,9 @@ export function identifyImportDuplicates<
     amountCents?: number | null;
     error?: string | null;
     fitId?: string | null;
+    /** Field values after swap, before rename rules (the raw CSV row). */
+    rawPayee?: string | null;
+    rawMemo?: string | null;
   }
 >(
   accountId: number,
@@ -496,7 +581,24 @@ export function identifyImportDuplicates<
           )
         : false;
 
-    if (isExactMatch || isFitIdMatch) {
+    // Bank-statement re-import near-miss: match the raw bank descriptor
+    // preserved in `imported_payee` / `transfer_imported_payee` even when
+    // the stored payee was renamed or converted to a transfer, and allow
+    // a few days of posting-date drift.
+    const isImportedPayeeMatch =
+      !isExactMatch &&
+      !isFitIdMatch &&
+      "matchImportedPayeeAndConsume" in existingFingerprints &&
+      typeof (existingFingerprints as ExistingImportFingerprints).matchImportedPayeeAndConsume ===
+        "function"
+        ? (existingFingerprints as ExistingImportFingerprints).matchImportedPayeeAndConsume(
+            [row.rawPayee ?? "", row.rawMemo ?? "", row.payee ?? "", row.memo ?? ""],
+            amount,
+            row.date
+          )
+        : false;
+
+    if (isExactMatch || isFitIdMatch || isImportedPayeeMatch) {
       duplicateRowNumbers.add(row.rowNumber);
       duplicates.push({
         rowNumber: row.rowNumber,

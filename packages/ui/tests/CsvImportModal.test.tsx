@@ -562,7 +562,7 @@ describe("CsvImportModal", () => {
       expect(arg.csv).toContain("2026-09-16,PAYMENT - THANK YOU,,,,200.00");
     });
 
-    it("still flags bank rows that duplicate existing transactions", async () => {
+    it("flags bank rows that duplicate existing transactions", async () => {
       const existing: Transaction[] = [
         {
           id: 1,
@@ -587,6 +587,94 @@ describe("CsvImportModal", () => {
         expect(screen.getByText("1 row(s) are duplicates and will be skipped")).toBeInTheDocument()
       );
       expect(screen.getByRole("button", { name: /^import 0 transactions$/i })).toBeDisabled();
+    });
+
+    it("parses newer Scotia Balance-column exports and flags duplicates by raw descriptor", async () => {
+      const existing: Transaction[] = [
+        {
+          id: 1,
+          accountId: 1,
+          categoryId: null,
+          date: "2025-02-13",
+          payee: "Transfer : EquatePlus SAP",
+          memo: "stock sale",
+          amount: "501606",
+          status: "c",
+          flagColor: null,
+          parentId: null,
+          transferAccountId: null,
+          importedPayee: "1/Equatex Ag-0102",
+        },
+      ];
+      const file = makeNamedTextFile(
+        [
+          "Filter,Date,Description,Sub-description,Type of Transaction,Amount,Balance",
+          '"All available transactions (up to 2 years), From date=2024-12-22",2026-12-17,service charge,Monthly Fees ,Debit,-3.95,423.48',
+          ',"2025-02-13","credit memo","1/Equatex Ag-0102 ",Credit,5016.06,5179.55',
+        ].join("\n"),
+        "Basic_7624_122226.csv"
+      );
+      renderBankModal(file, vi.fn().mockResolvedValue(undefined), existing);
+      fireEvent.change(screen.getByLabelText("Bank statement format"), {
+        target: { value: "scotiabank" },
+      });
+      await waitFor(() => expect(screen.getByText("1/Equatex Ag-0102")).toBeInTheDocument());
+      expect(screen.getByText("$5,016.06")).toBeInTheDocument();
+      expect(screen.getByText("-$3.95")).toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.getByText("1 row(s) are duplicates and will be skipped")).toBeInTheDocument()
+      );
+      expect(screen.getByText(/1 importable · 1 skipped/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /^import 1 transaction$/i })).toBeEnabled();
+    });
+
+    it("flags EQ Bank re-imports that match YNAB4 importedPayee with renamed/transfer payees and shifted dates", async () => {
+      const existing: Transaction[] = [
+        {
+          id: 1,
+          accountId: 1,
+          categoryId: null,
+          date: "2026-12-01",
+          payee: "EQ Bank",
+          memo: "interest",
+          amount: "30348",
+          status: "c",
+          flagColor: null,
+          parentId: null,
+          transferAccountId: null,
+          importedPayee: "Interest received",
+        },
+        {
+          id: 2,
+          accountId: 1,
+          categoryId: null,
+          date: "2026-12-15",
+          payee: "Transfer : AMEX Cobalt",
+          memo: "",
+          amount: "-319173",
+          status: "c",
+          flagColor: null,
+          parentId: null,
+          transferAccountId: 2,
+          importedPayee: "Payment to AMERICAN EXPRESS CARDS INCL LOC PRO",
+        },
+      ];
+      const file = makeNamedTextFile(
+        [
+          "Transfer date,Description,Amount",
+          "21 Dec 2026,Payment to AMERICAN EXPRESS CARDS INCL LOC PRO,-$3191.73",
+          "01 Dec 2026,Interest received,$303.48",
+          "22 Dec 2026,Coffee Shop,-$4.50",
+        ].join("\n"),
+        "eqbank.csv"
+      );
+      renderBankModal(file, vi.fn().mockResolvedValue(undefined), existing);
+      await waitFor(() => expect(screen.getByText("Coffee Shop")).toBeInTheDocument());
+      await waitFor(() =>
+        expect(screen.getByText("2 row(s) are duplicates and will be skipped")).toBeInTheDocument()
+      );
+      expect(screen.getByText(/1 importable · 2 skipped/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /^import 1 transaction$/i })).toBeEnabled();
     });
   });
 });

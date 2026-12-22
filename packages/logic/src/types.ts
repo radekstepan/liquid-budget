@@ -188,6 +188,10 @@ export type Transaction = {
   reconciliationId?: number | null;
   transferReconciledAt?: string | null;
   transferReconciliationId?: number | null;
+  /** Original bank descriptor when the stored payee was renamed / transfer-matched. */
+  importedPayee?: string | null;
+  /** Original destination-bank descriptor for a transfer pair. */
+  transferImportedPayee?: string | null;
   /**
    * True for rows freshly added by a CSV import that the user has not
    * reviewed yet (rendered bold, YNAB4-style). Only flagged rows are

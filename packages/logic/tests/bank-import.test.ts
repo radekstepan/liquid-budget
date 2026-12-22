@@ -24,6 +24,14 @@ const SCOTIA_CSV = [
   ",2025-05-08,netflix,,posted,Debit,23.99",
 ].join("\n");
 
+const SCOTIA_BALANCE_CSV = [
+  "Filter,Date,Description,Sub-description,Type of Transaction,Amount,Balance",
+  '"All available transactions (up to 2 years), From date=2024-12-22",2026-12-17,service charge,Monthly Fees ,Debit,-3.95,423.48',
+  ',"2026-02-17","credit memo","1/Equatex Ag-0102 ",Credit,3752.77,3963.21',
+  ',"2026-02-17","inter-fi funds transfer",Equitable Bank ,Debit,-3752.77,191.49',
+  ',"2026-02-17",service charge, ,Debit,-15.00,3948.21',
+].join("\n");
+
 const TD_CSV = [
   "2026-04-24,OPEN ACCOUNT,,,0",
   "2026-04-30,MONTHLY ACCOUNT FEE,4.19,,8995.81",
@@ -192,6 +200,40 @@ describe("Scotiabank CSV", () => {
       payee: "netflix",
       memo: "",
       amountCents: -2399,
+      error: null,
+    });
+  });
+
+  it("keeps already-signed amounts when the export has a Balance column", () => {
+    const rows = rowsFrom(parseBankCsv(SCOTIA_BALANCE_CSV, "scotiabank"));
+    expect(rows).toHaveLength(4);
+    expect(rows[0]).toMatchObject({
+      date: "2026-12-17",
+      payee: "Monthly Fees",
+      memo: "service charge",
+      amountCents: -395,
+      error: null,
+    });
+    expect(rows[1]).toMatchObject({
+      date: "2026-02-17",
+      payee: "1/Equatex Ag-0102",
+      memo: "credit memo",
+      amountCents: 375277,
+      error: null,
+    });
+    expect(rows[2]).toMatchObject({
+      date: "2026-02-17",
+      payee: "Equitable Bank",
+      memo: "inter-fi funds transfer",
+      amountCents: -375277,
+      error: null,
+    });
+    // Blank Sub-description trims to empty and falls back to Description.
+    expect(rows[3]).toMatchObject({
+      date: "2026-02-17",
+      payee: "service charge",
+      memo: "",
+      amountCents: -1500,
       error: null,
     });
   });

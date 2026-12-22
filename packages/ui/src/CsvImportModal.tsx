@@ -120,10 +120,19 @@ export function CsvImportModal({
     if (!parsed) return [];
     // The server applies rename rules after the swap, so the preview mirrors
     // that exactly — this keeps duplicate detection in sync with the import.
+    // Preserve the post-swap/pre-rename fields so bank re-import matching can
+    // still compare against the raw `imported_payee` stored by YNAB4.
     const rules = renameRules ?? [];
-    return swapPayeeMemo(parsed.rows, swap).map((r) =>
-      r.error ? r : { ...r, payee: applyRenameRules(rules, r.payee ?? "") }
-    );
+    return swapPayeeMemo(parsed.rows, swap).map((r) => {
+      const rawPayee = r.payee ?? "";
+      const rawMemo = r.memo ?? "";
+      return {
+        ...r,
+        rawPayee,
+        rawMemo,
+        payee: r.error ? rawPayee : applyRenameRules(rules, rawPayee),
+      };
+    });
   }, [parsed, swap, renameRules]);
   const validRows = useMemo(() => rows.filter((r) => !r.error), [rows]);
   const errorRows = useMemo(() => rows.filter((r) => r.error), [rows]);

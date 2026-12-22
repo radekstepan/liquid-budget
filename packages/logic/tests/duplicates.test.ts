@@ -324,6 +324,89 @@ describe("buildExistingImportFingerprints and identifyImportDuplicates (BUG-21, 
     expect(result.duplicateRowNumbers.size).toBe(0);
     expect(result.duplicates).toHaveLength(0);
   });
+
+  it("matches a re-imported bank row against importedPayee when the stored payee was renamed or became a transfer", () => {
+    const existing = [
+      {
+        id: 1,
+        accountId: 16,
+        date: "2026-12-06",
+        payee: "Telus",
+        memo: "",
+        importedPayee: "Auto-withdrawal by Telus Comm",
+        amount: -9440,
+        parentId: null,
+      },
+      {
+        id: 2,
+        accountId: 16,
+        transferAccountId: 3,
+        date: "2026-12-15",
+        payee: "Transfer : AMEX Cobalt",
+        memo: "",
+        importedPayee: "Payment to AMERICAN EXPRESS CARDS INCL LOC PRO",
+        amount: -319173,
+        parentId: null,
+      },
+      {
+        id: 3,
+        accountId: 16,
+        date: "2026-12-01",
+        payee: "EQ Bank",
+        memo: "interest",
+        importedPayee: "Interest received",
+        amount: 30348,
+        parentId: null,
+      },
+    ];
+    const fps = buildExistingImportFingerprints(16, existing);
+
+    const incoming = [
+      // UI/server pass the renamed payee, but rawPayee keeps the bank descriptor.
+      { rowNumber: 2, date: "2026-12-03", payee: "Telus", rawPayee: "Auto-withdrawal by Telus Comm", rawMemo: "", memo: "", amountCents: -9440 },
+      { rowNumber: 3, date: "2026-12-21", payee: "Payment to AMERICAN EXPRESS CARDS INCL LOC PRO", memo: "", amountCents: -319173 },
+      { rowNumber: 4, date: "2026-12-02", payee: "Interest received", memo: "", amountCents: 30348 },
+    ];
+
+    const result = identifyImportDuplicates(16, fps, incoming);
+    expect([...result.duplicateRowNumbers].sort()).toEqual([2, 3, 4]);
+  });
+
+  it("matches transfer destinations via transferImportedPayee with a ±7-day posting window and 1-to-1 consumption", () => {
+    const existing = [
+      {
+        id: 10,
+        accountId: 45,
+        transferAccountId: 16,
+        date: "2026-12-16",
+        payee: "Transfer : EQ Bank",
+        memo: "",
+        transferImportedPayee: "Direct deposit from Concur Canada",
+        amount: -475318,
+        parentId: null,
+      },
+    ];
+    const accNames = new Map([
+      [16, "EQ Bank"],
+      [45, "SAP Payroll"],
+    ]);
+
+    // +6 days is inside the window; the first incoming row consumes the only ledger row.
+    const fps = buildExistingImportFingerprints(16, existing, accNames);
+    const result = identifyImportDuplicates(16, fps, [
+      { rowNumber: 2, date: "2026-12-10", payee: "Direct deposit from Concur Canada", memo: "", amountCents: 475318 },
+      { rowNumber: 3, date: "2026-12-10", payee: "Direct deposit from Concur Canada", memo: "", amountCents: 475318 },
+    ]);
+    expect(result.duplicateRowNumbers.has(2)).toBe(true);
+    expect(result.duplicateRowNumbers.has(3)).toBe(false);
+
+    // +8 days falls outside the window.
+    const outside = buildExistingImportFingerprints(16, existing, accNames);
+    const far = identifyImportDuplicates(16, outside, [
+      { rowNumber: 2, date: "2026-12-24", payee: "Direct deposit from Concur Canada", memo: "", amountCents: 475318 },
+    ]);
+    expect(far.duplicateRowNumbers.size).toBe(0);
+  });
 });
 
 describe("countDuplicatesByAccount", () => {
