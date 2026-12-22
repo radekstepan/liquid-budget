@@ -3,14 +3,19 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Account, RenameRule, Transaction } from "@ynab/logic";
 import {
+  BANK_IMPORT_OPTIONS,
   applyRenameRules,
+  bankImportFileExtension,
+  defaultBankImportForFileName,
   parseCsvImport,
   swapPayeeMemo,
   buildExistingImportFingerprints,
   identifyImportDuplicates,
+  type BankImportId,
 } from "@ynab/logic";
 import { Checkbox, Notice, Select, money, cx } from "@ynab/theme";
 import { Modal, Field, Btn } from "./ui.js";
+import { parseBankFile } from "./bankImportFile.js";
 
 export function CsvImportModal({
   accounts,
@@ -18,6 +23,8 @@ export function CsvImportModal({
   renameRules,
   defaultAccountId,
   file,
+  bankMode = false,
+  initialBank,
   onClose,
   onImport,
 }: {
@@ -26,30 +33,60 @@ export function CsvImportModal({
   renameRules?: RenameRule[];
   defaultAccountId: number | null;
   file: File;
+  /** When true, parse the file with the bank statement formats from bank-to-ynab4. */
+  bankMode?: boolean;
+  initialBank?: BankImportId;
   onClose: () => void;
   onImport: (input: { accountId: number; swap: boolean; dateFormat?: "auto" | "dmy" | "mdy"; csv: string }) => Promise<void>;
 }) {
   const [text, setText] = useState<string | null>(null);
+  const [bytes, setBytes] = useState<Uint8Array | null>(null);
   const [readError, setReadError] = useState<string | null>(null);
   const [swap, setSwap] = useState(false);
   const [dateFormat, setDateFormat] = useState<"auto" | "dmy" | "mdy">("auto");
+  const [bank, setBank] = useState<BankImportId>(
+    () => initialBank ?? defaultBankImportForFileName(file.name)
+  );
+  const [fromDate, setFromDate] = useState("");
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
-    file
-      .text()
-      .then((t) => {
-        if (alive) setText(t);
-      })
-      .catch((e: unknown) => {
-        if (alive) setReadError(String(e));
-      });
+    setText(null);
+    setBytes(null);
+    setReadError(null);
+    const ext = bankImportFileExtension(file.name);
+    const readSpreadsheet = bankMode && (ext === "xls" || ext === "xlsx");
+    if (readSpreadsheet) {
+      if (typeof file.arrayBuffer !== "function") {
+        setReadError("This browser cannot read spreadsheet files.");
+        return () => {
+          alive = false;
+        };
+      }
+      file
+        .arrayBuffer()
+        .then((buf) => {
+          if (alive) setBytes(new Uint8Array(buf));
+        })
+        .catch((e: unknown) => {
+          if (alive) setReadError(String(e));
+        });
+    } else {
+      file
+        .text()
+        .then((t) => {
+          if (alive) setText(t);
+        })
+        .catch((e: unknown) => {
+          if (alive) setReadError(String(e));
+        });
+    }
     return () => {
       alive = false;
     };
-  }, [file]);
+  }, [file, bankMode]);
 
   const availableAccounts = useMemo(() => accounts.filter((a) => !a.archived), [accounts]);
   const accountNameById = useMemo(() => new Map(accounts.map((a) => [a.id, a.name])), [accounts]);
@@ -57,7 +94,28 @@ export function CsvImportModal({
     defaultAccountId ?? availableAccounts[0]?.id ?? 0
   );
 
-  const parsed = useMemo(() => (text != null ? parseCsvImport(text, { dateFormat }) : null), [text, dateFormat]);
+  const bankResult = useMemo(() => {
+    if (!bankMode) return null;
+    if (text == null && bytes == null) return null;
+    return parseBankFile({
+      bank,
+      fileName: file.name,
+      text: text ?? undefined,
+      bytes: bytes ?? undefined,
+      fromDate: fromDate || undefined,
+    });
+  }, [bankMode, bank, file.name, text, bytes, fromDate]);
+
+  const parsed = useMemo(() => {
+    if (bankMode) {
+      if (!bankResult?.csv) return null;
+      return parseCsvImport(bankResult.csv, { dateFormat: "auto" });
+    }
+    return text != null ? parseCsvImport(text, { dateFormat }) : null;
+  }, [bankMode, bankResult, text, dateFormat]);
+
+  const bankError = bankMode ? (bankResult?.error ?? null) : null;
+
   const rows = useMemo(() => {
     if (!parsed) return [];
     // The server applies rename rules after the swap, so the preview mirrors
@@ -98,25 +156,34 @@ export function CsvImportModal({
     [validRows, duplicateRowNumbers]
   );
 
+  const csvForImport = bankMode ? (bankResult?.csv ?? null) : text;
   const canImport =
-    importableRows.length > 0 && accountId > 0 && !importing;
+    importableRows.length > 0 && accountId > 0 && !importing && !readError && csvForImport != null;
 
   const doImport = async () => {
-    if (!canImport || !text) return;
+    if (!canImport || csvForImport == null) return;
     setImporting(true);
     setError(null);
     try {
-      await onImport({ accountId, swap, dateFormat, csv: text });
+      await onImport({
+        accountId,
+        swap,
+        dateFormat: bankMode ? "auto" : dateFormat,
+        csv: csvForImport,
+      });
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : String(e));
       setImporting(false);
     }
   };
 
+  const selectedBankLabel =
+    BANK_IMPORT_OPTIONS.find((opt) => opt.id === bank)?.label ?? bank;
+
   return (
     <Modal
       wide
-      title={`Import CSV${file.name ? ` — ${file.name}` : ""}`}
+      title={`${bankMode ? "Import Bank CSV/XLS" : "Import CSV"}${file.name ? ` — ${file.name}` : ""}`}
       onClose={() => !importing && onClose()}
       footer={
         <>
@@ -140,7 +207,12 @@ export function CsvImportModal({
           {readError}
         </Notice>
       )}
-      {parsed?.headerError && (
+      {bankMode && bankError && (
+        <Notice tone="danger" title="Could not parse bank statement">
+          {bankError}
+        </Notice>
+      )}
+      {!bankMode && parsed?.headerError && (
         <Notice tone="danger" title="Invalid CSV">
           {parsed.headerError}
         </Notice>
@@ -150,12 +222,31 @@ export function CsvImportModal({
           {error}
         </Notice>
       )}
-      {parsed?.dateAmbiguous && dateFormat === "auto" && (
+      {!bankMode && parsed?.dateAmbiguous && dateFormat === "auto" && (
         <Notice tone="warn" className="mb-3" title="Ambiguous date format">
           Every date in this file could be read as either DD/MM/YYYY or MM/DD/YYYY, so auto-detect
           defaulted to {parsed.detectedDateFormat?.toUpperCase()}. Pick a format below if that
           looks wrong.
         </Notice>
+      )}
+
+      {bankMode && (
+        <Field label="Bank statement format">
+          <select
+            id="bank-import-format"
+            value={bank}
+            onChange={(e) => setBank(e.target.value as BankImportId)}
+            className="y-input w-full"
+            aria-label="Bank statement format"
+            disabled={importing}
+          >
+            {BANK_IMPORT_OPTIONS.map((opt) => (
+              <option key={opt.id} value={opt.id}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </Field>
       )}
 
       <Field label="Account">
@@ -174,27 +265,43 @@ export function CsvImportModal({
         </Select>
       </Field>
 
+      {bankMode && (
+        <Field label="Import transactions from (inclusive)">
+          <input
+            id="bank-import-from-date"
+            type="date"
+            value={fromDate}
+            onChange={(e) => setFromDate(e.target.value)}
+            className="y-input w-full"
+            aria-label="Import from date"
+            disabled={importing}
+          />
+        </Field>
+      )}
+
       <div className="mb-3 flex items-center justify-between gap-4 flex-wrap">
         <Checkbox checked={swap} onChange={setSwap} label="Swap Payee and Memo" />
-        <div className="flex items-center gap-1.5">
-          <label htmlFor="csv-date-format" className="y-hint text-[11px] whitespace-nowrap">
-            Date Format:
-          </label>
-          <select
-            id="csv-date-format"
-            value={dateFormat}
-            onChange={(e) => setDateFormat(e.target.value as "auto" | "dmy" | "mdy")}
-            className="text-[11px] bg-transparent border rounded px-1.5 py-0.5"
-            style={{ borderColor: "var(--y-line)" }}
-            aria-label="Date format"
-          >
-            <option value="auto">
-              Auto-detect {parsed?.detectedDateFormat ? `(${parsed.detectedDateFormat.toUpperCase()})` : ""}
-            </option>
-            <option value="dmy">DD/MM/YYYY</option>
-            <option value="mdy">MM/DD/YYYY</option>
-          </select>
-        </div>
+        {!bankMode && (
+          <div className="flex items-center gap-1.5">
+            <label htmlFor="csv-date-format" className="y-hint text-[11px] whitespace-nowrap">
+              Date Format:
+            </label>
+            <select
+              id="csv-date-format"
+              value={dateFormat}
+              onChange={(e) => setDateFormat(e.target.value as "auto" | "dmy" | "mdy")}
+              className="text-[11px] bg-transparent border rounded px-1.5 py-0.5"
+              style={{ borderColor: "var(--y-line)" }}
+              aria-label="Date format"
+            >
+              <option value="auto">
+                Auto-detect {parsed?.detectedDateFormat ? `(${parsed.detectedDateFormat.toUpperCase()})` : ""}
+              </option>
+              <option value="dmy">DD/MM/YYYY</option>
+              <option value="mdy">MM/DD/YYYY</option>
+            </select>
+          </div>
+        )}
         <span className="y-hint text-[11px] ml-auto">
           {importableRows.length} importable · {errorRows.length + duplicateRows.length} skipped
         </span>
@@ -230,9 +337,11 @@ export function CsvImportModal({
         </Notice>
       )}
 
-      {rows.length === 0 && !parsed?.headerError && (
-        <Notice tone="warn" title="Nothing to import">
-          No importable rows were found in this file.
+      {parsed != null && !parsed.headerError && !bankError && rows.length === 0 && (
+        <Notice tone="warn" title={bankMode ? "No transactions found" : "Nothing to import"}>
+          {bankMode
+            ? `No ${selectedBankLabel} transactions were found in this file${fromDate ? ` on or after ${fromDate}` : ""}. Check the selected bank statement format.`
+            : "No importable rows were found in this file."}
         </Notice>
       )}
 

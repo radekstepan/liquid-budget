@@ -137,7 +137,7 @@ export const Inspector = memo(function Inspector({
                 }}
                 className="y-menu-item"
               >
-                <Icon name="import" size={12} /> Import CSV
+                <Icon name="import" size={12} /> Import Bank CSV/XLS
               </button>
               <button
                 onClick={() => {
@@ -262,7 +262,7 @@ export const Inspector = memo(function Inspector({
             <input
               ref={csvFileRef}
               type="file"
-              accept=".csv,text/csv,.txt"
+              accept=".csv,.xls,.xlsx"
               className="hidden"
               onChange={(e) => {
                 const f = e.target.files?.[0];

@@ -82,7 +82,7 @@ export type ModalState =
   | { kind: "addGroup" }
   | { kind: "editGroup"; groupId: number }
   | { kind: "reconcile"; accountId: number }
-  | { kind: "csvImport"; file: File };
+  | { kind: "csvImport"; file: File; bankMode?: boolean };
 
 export type { BudgetAppApi } from "./BudgetAppApi.js";
 import type { BudgetAppApi } from "./BudgetAppApi.js";
@@ -826,7 +826,7 @@ export function BudgetApp({
                 setPrivacyNotice(true);
                 return;
               }
-              setModal({ kind: "csvImport", file });
+              setModal({ kind: "csvImport", file, bankMode: true });
             }}
             onAnalyzeDuplicates={api.analyzeDuplicates}
             onOpenRenameRules={() => openSettings("rename")}
@@ -1046,6 +1046,7 @@ export function BudgetApp({
             renameRules={data.renameRules ?? []}
             defaultAccountId={accountFilter}
             file={modal.file}
+            bankMode={modal.bankMode}
             onClose={() => setModal({ kind: "none" })}
             onImport={async (input) => {
               await api.importCsv?.(input);

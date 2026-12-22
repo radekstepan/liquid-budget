@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import * as XLSX from "xlsx";
 import { CsvImportModal } from "../src/CsvImportModal.js";
 import type { Account, Transaction } from "@ynab/logic";
 
@@ -17,6 +18,40 @@ const validCsv = [
 function makeFile(content: string) {
   const f = new File([content], "import.csv", { type: "text/csv" });
   (f as unknown as { text: () => Promise<string> }).text = () => Promise.resolve(content);
+  return f;
+}
+
+function makeNamedTextFile(content: string, name: string) {
+  const f = new File([content], name, { type: "text/csv" });
+  (f as unknown as { text: () => Promise<string> }).text = () => Promise.resolve(content);
+  return f;
+}
+
+function amexWorkbookBytes(): Uint8Array {
+  const rows: string[][] = Array.from({ length: 12 }, (_, i) => [
+    `Summary line ${i + 1}`,
+    "",
+    "",
+    "",
+  ]);
+  rows.push(["Date", "Description", "Merchant", "Amount"]);
+  rows.push(["09/15/2026", "COFFEE SHOP", "Starbucks", "10.50"]);
+  rows.push(["09/16/2026", "PAYMENT - THANK YOU", "", "-200.00"]);
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Summary");
+  const out = XLSX.write(wb, { bookType: "biff8", type: "array" }) as ArrayBuffer | Uint8Array;
+  return out instanceof Uint8Array ? out : new Uint8Array(out);
+}
+
+function makeBinaryFile(bytes: Uint8Array, name: string) {
+  const f = new File(["binary"], name, { type: "application/vnd.ms-excel" });
+  const copy = bytes.buffer.slice(
+    bytes.byteOffset,
+    bytes.byteOffset + bytes.byteLength
+  ) as ArrayBuffer;
+  (f as unknown as { arrayBuffer: () => Promise<ArrayBuffer> }).arrayBuffer = () =>
+    Promise.resolve(copy);
   return f;
 }
 
@@ -376,5 +411,182 @@ describe("CsvImportModal", () => {
     expect(screen.getByText("1 row(s) are duplicates and will be skipped")).toBeInTheDocument();
     expect(screen.getByText(/1 importable · 1 skipped/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^import 1 transaction$/i })).toBeEnabled();
+  });
+
+  describe("bank statement mode", () => {
+    function renderBankModal(
+      file: File,
+      onImport = vi.fn().mockResolvedValue(undefined),
+      transactions: Transaction[] = []
+    ) {
+      const view = render(
+        <CsvImportModal
+          accounts={accounts}
+          transactions={transactions}
+          renameRules={[]}
+          defaultAccountId={null}
+          file={file}
+          bankMode
+          onClose={() => {}}
+          onImport={onImport}
+        />
+      );
+      return { view, onImport };
+    }
+
+    it("parses EQ Bank CSV and previews the app rows with all four bank options", async () => {
+      const file = makeNamedTextFile(
+        [
+          "Transfer date,Description,Amount",
+          "15 Sep 2026,Interest Paid,$12.34",
+          "16 Sep 2026,Coffee Shop,-4.50",
+        ].join("\n"),
+        "eqbank.csv"
+      );
+      renderBankModal(file);
+
+      await waitFor(() => expect(screen.getByText("Interest Paid")).toBeInTheDocument());
+      expect(screen.getByText(/Import Bank CSV\/XLS — eqbank\.csv/)).toBeInTheDocument();
+      expect(screen.getByText("2026-09-15")).toBeInTheDocument();
+      expect(screen.getByText("$12.34")).toBeInTheDocument();
+      expect(screen.getByText("-$4.50")).toBeInTheDocument();
+      expect(screen.getByText(/2 importable · 0 skipped/)).toBeInTheDocument();
+
+      const select = screen.getByLabelText("Bank statement format");
+      expect(select).toHaveValue("eqbank");
+      expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual([
+        "EQ Bank (CSV)",
+        "American Express (XLS)",
+        "Scotiabank (CSV)",
+        "TD (CSV)",
+      ]);
+    });
+
+    it("re-parses when switching banks, swaps Payee/Memo, and imports canonical CSV", async () => {
+      const file = makeNamedTextFile(
+        [
+          "Filter,Date,Description,Sub-description,Status,Type of Transaction,Amount",
+          ",2025-05-10,taverna greka,New Westminstbc,posted,Debit,37.88",
+          ",2025-04-29,thank you,U,posted,Credit,-5124.07",
+          ",2025-05-08,netflix,,posted,Debit,23.99",
+        ].join("\n"),
+        "scotia.csv"
+      );
+      const { onImport } = renderBankModal(file);
+
+      // Default for .csv is EQ Bank, so the mismatch is explained up front.
+      await waitFor(() =>
+        expect(screen.getByText("Could not parse bank statement")).toBeInTheDocument()
+      );
+      expect(screen.getByText(/Transfer date/)).toBeInTheDocument();
+
+      fireEvent.change(screen.getByLabelText("Bank statement format"), {
+        target: { value: "scotiabank" },
+      });
+      await waitFor(() =>
+        expect(screen.getByText("New Westminstbc")).toBeInTheDocument()
+      );
+      expect(screen.getByText("taverna greka")).toBeInTheDocument();
+      expect(screen.getByText("-$37.88")).toBeInTheDocument();
+      expect(screen.getByText("$5,124.07")).toBeInTheDocument();
+      expect(screen.getByText(/3 importable · 0 skipped/)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByLabelText(/swap payee and memo/i));
+      const first = screen.getAllByRole("row")[1]!;
+      const cells = within(first).getAllByRole("cell");
+      expect(cells[1]!.textContent).toBe("taverna greka");
+      expect(cells[2]!.textContent).toBe("New Westminstbc");
+
+      // The blank Sub-description row has no separate memo, so swapping
+      // leaves it without a payee and it is skipped like any other swap.
+      expect(screen.getByText(/2 importable · 1 skipped/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: /^import 2 transactions$/i }));
+      await waitFor(() => expect(onImport).toHaveBeenCalledTimes(1));
+      const [arg] = onImport.mock.calls[0] as [
+        { accountId: number; swap: boolean; dateFormat?: string; csv: string }
+      ];
+      expect(arg.accountId).toBe(1);
+      expect(arg.swap).toBe(true);
+      expect(arg.dateFormat).toBe("auto");
+      expect(arg.csv).toContain("Date,Payee,Category,Memo,Outflow,Inflow");
+      expect(arg.csv).toContain("2025-05-10,New Westminstbc,,taverna greka,37.88,");
+    });
+
+    it("filters preview rows with the inclusive import-from date", async () => {
+      const file = makeNamedTextFile(
+        [
+          "Filter,Date,Description,Sub-description,Status,Type of Transaction,Amount",
+          ",2025-05-10,taverna greka,New Westminstbc,posted,Debit,37.88",
+          ",2025-04-29,thank you,U,posted,Credit,-5124.07",
+          ",2025-05-08,netflix,,posted,Debit,23.99",
+        ].join("\n"),
+        "scotia.csv"
+      );
+      renderBankModal(file);
+      fireEvent.change(screen.getByLabelText("Bank statement format"), {
+        target: { value: "scotiabank" },
+      });
+      await waitFor(() => expect(screen.getByText(/3 importable/)).toBeInTheDocument());
+
+      fireEvent.change(screen.getByLabelText("Import from date"), {
+        target: { value: "2025-05-01" },
+      });
+      await waitFor(() => expect(screen.getByText(/2 importable/)).toBeInTheDocument());
+      expect(screen.queryByText("thank you")).not.toBeInTheDocument();
+      expect(screen.getByText("netflix")).toBeInTheDocument();
+
+      fireEvent.change(screen.getByLabelText("Import from date"), {
+        target: { value: "2030-01-01" },
+      });
+      await waitFor(() =>
+        expect(screen.getByText("No transactions found")).toBeInTheDocument()
+      );
+      expect(screen.getByRole("button", { name: /^import 0 transactions$/i })).toBeDisabled();
+    });
+
+    it("parses an AMEX XLS workbook and previews payee/memo/amount", async () => {
+      const file = makeBinaryFile(amexWorkbookBytes(), "summary.xls");
+      const { onImport } = renderBankModal(file);
+
+      await waitFor(() => expect(screen.getByText("Starbucks")).toBeInTheDocument());
+      expect(screen.getByLabelText("Bank statement format")).toHaveValue("amex");
+      expect(screen.getByText("COFFEE SHOP")).toBeInTheDocument();
+      expect(screen.getByText("-$10.50")).toBeInTheDocument();
+      expect(screen.getByText("$200.00")).toBeInTheDocument();
+      expect(screen.getByText(/2 importable · 0 skipped/)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: /^import 2 transactions$/i }));
+      await waitFor(() => expect(onImport).toHaveBeenCalledTimes(1));
+      const [arg] = onImport.mock.calls[0] as [{ csv: string }];
+      expect(arg.csv).toContain("2026-09-15,Starbucks,,COFFEE SHOP,10.50,");
+      expect(arg.csv).toContain("2026-09-16,PAYMENT - THANK YOU,,,,200.00");
+    });
+
+    it("still flags bank rows that duplicate existing transactions", async () => {
+      const existing: Transaction[] = [
+        {
+          id: 1,
+          accountId: 1,
+          categoryId: null,
+          date: "2026-09-15",
+          payee: "Interest Paid",
+          memo: "",
+          amount: "1234",
+          status: "c",
+          flagColor: null,
+          parentId: null,
+          transferAccountId: null,
+        },
+      ];
+      const file = makeNamedTextFile(
+        "Transfer date,Description,Amount\n15 Sep 2026,Interest Paid,$12.34",
+        "eqbank.csv"
+      );
+      renderBankModal(file, vi.fn().mockResolvedValue(undefined), existing);
+      await waitFor(() =>
+        expect(screen.getByText("1 row(s) are duplicates and will be skipped")).toBeInTheDocument()
+      );
+      expect(screen.getByRole("button", { name: /^import 0 transactions$/i })).toBeDisabled();
+    });
   });
 });

@@ -1,0 +1,285 @@
+import { describe, expect, it } from "vitest";
+import {
+  BANK_IMPORT_CONFIGS,
+  BANK_IMPORT_OPTIONS,
+  bankImportFileExtension,
+  bankTableToCsv,
+  defaultBankImportForFileName,
+  isBankImportId,
+  parseBankCsv,
+  type BankImportId,
+} from "../src/bank-import.js";
+import { parseCsvImport } from "../src/csv-import.js";
+
+const EQ_CSV = [
+  "Transfer date,Description,Amount",
+  "01 Jan 2023,Interest Paid,$100.00",
+  "02 Jan 2023,Coffee Shop,-5.25",
+].join("\n");
+
+const SCOTIA_CSV = [
+  "Filter,Date,Description,Sub-description,Status,Type of Transaction,Amount",
+  "x,2025-05-10,taverna greka,New Westminstbc,posted,Debit,37.88",
+  ",2025-04-29,thank you,U,posted,Credit,-5124.07",
+  ",2025-05-08,netflix,,posted,Debit,23.99",
+].join("\n");
+
+const TD_CSV = [
+  "2026-04-24,OPEN ACCOUNT,,,0",
+  "2026-04-30,MONTHLY ACCOUNT FEE,4.19,,8995.81",
+  "2026-04-30,ACCT BAL REBATE,,4.19,9000",
+  "2026-05-15,Concur Canada PAY,,4428.65,13428.65",
+].join("\n");
+
+function amexTable(extraRows: string[][] = []): string[][] {
+  const preamble = Array.from({ length: 12 }, (_, i) => [`Summary line ${i + 1}`, "", "", ""]);
+  return [
+    ...preamble,
+    ["Date", "Description", "Merchant", "Amount"],
+    ["07/25/2023", "Coffee Shop", "Starbucks", "10.50"],
+    ["07/26/2023", "PAYMENT - THANK YOU", "", "-200.00"],
+    ...extraRows,
+  ];
+}
+
+function rowsFrom(result: ReturnType<typeof parseBankCsv>) {
+  expect(result.error).toBeNull();
+  expect(result.csv).not.toBeNull();
+  const parsed = parseCsvImport(result.csv!);
+  expect(parsed.headerError).toBeNull();
+  return parsed.rows;
+}
+
+describe("bank import configs", () => {
+  it("exposes the four bank-to-ynab4 options in the sibling order", () => {
+    expect(BANK_IMPORT_OPTIONS.map((o) => o.id)).toEqual([
+      "eqbank",
+      "amex",
+      "scotiabank",
+      "td",
+    ]);
+    expect(BANK_IMPORT_OPTIONS.map((o) => o.label)).toEqual([
+      "EQ Bank (CSV)",
+      "American Express (XLS)",
+      "Scotiabank (CSV)",
+      "TD (CSV)",
+    ]);
+    for (const option of BANK_IMPORT_OPTIONS) {
+      expect(BANK_IMPORT_CONFIGS[option.id].label).toBe(option.label);
+    }
+  });
+
+  it("detects file extensions and defaults to a matching bank", () => {
+    expect(bankImportFileExtension("statement.csv")).toBe("csv");
+    expect(bankImportFileExtension("summary.XLS")).toBe("xls");
+    expect(bankImportFileExtension("summary.xlsx")).toBe("xlsx");
+    expect(bankImportFileExtension("notes.txt")).toBeNull();
+    expect(defaultBankImportForFileName("summary.xls")).toBe("amex");
+    expect(defaultBankImportForFileName("summary.xlsx")).toBe("amex");
+    expect(defaultBankImportForFileName("statement.csv")).toBe("eqbank");
+    expect(isBankImportId("td")).toBe(true);
+    expect(isBankImportId("unknown")).toBe(false);
+  });
+});
+
+describe("EQ Bank CSV", () => {
+  it("maps Transfer date, Description, and signed Amount", () => {
+    const rows = rowsFrom(parseBankCsv(EQ_CSV, "eqbank"));
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({
+      date: "2023-01-01",
+      payee: "Interest Paid",
+      memo: "",
+      amountCents: 10000,
+      error: null,
+    });
+    expect(rows[1]).toMatchObject({
+      date: "2023-01-02",
+      payee: "Coffee Shop",
+      memo: "",
+      amountCents: -525,
+      error: null,
+    });
+  });
+
+  it("round-trips commas, quotes, and newlines through canonical CSV", () => {
+    const csv = [
+      "Transfer date,Description,Amount",
+      '03 Jan 2023,"Coffee, ""The Best"" Shop",-12.34',
+    ].join("\n");
+    const rows = rowsFrom(parseBankCsv(csv, "eqbank"));
+    expect(rows[0]?.payee).toBe('Coffee, "The Best" Shop');
+    expect(rows[0]?.amountCents).toBe(-1234);
+  });
+
+  it("surfaces row-level date and amount errors instead of dropping them", () => {
+    const csv = [
+      "Transfer date,Description,Amount",
+      "not-a-date,Bad Date,10.00",
+      "01 Jan 2023,Bad Amount,abc",
+      "01 Jan 2023,,5.00",
+    ].join("\n");
+    const result = parseBankCsv(csv, "eqbank");
+    expect(result.error).toBeNull();
+    const rows = rowsFrom(result);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]?.error).toContain("Invalid date");
+    expect(rows[1]?.error).toContain("Invalid amount");
+  });
+
+  it("rejects a header that does not match the selected bank", () => {
+    const result = parseBankCsv("Date,Payee,Amount\n2023-01-01,Store,-10.00", "eqbank");
+    expect(result.csv).toBeNull();
+    expect(result.error).toContain("Could not find a EQ Bank (CSV) header row");
+    expect(result.error).toContain("Transfer date");
+  });
+});
+
+describe("American Express XLS table", () => {
+  it("finds the header after the summary rows and maps Merchant/Description", () => {
+    const result = bankTableToCsv(amexTable(), "amex");
+    expect(result.rowCount).toBe(2);
+    const rows = rowsFrom(result);
+    expect(rows[0]).toMatchObject({
+      date: "2023-07-25",
+      payee: "Starbucks",
+      memo: "Coffee Shop",
+      amountCents: -1050,
+      error: null,
+    });
+    // Charges in AMEX summary exports are positive; credits/payments negative.
+    expect(rows[1]).toMatchObject({
+      date: "2023-07-26",
+      payee: "PAYMENT - THANK YOU",
+      memo: "",
+      amountCents: 20000,
+      error: null,
+    });
+  });
+
+  it("accepts Excel serial dates", () => {
+    const result = bankTableToCsv(
+      amexTable([["44926", "Serial Date", "Merchant", "5.00"]]),
+      "amex"
+    );
+    const rows = rowsFrom(result);
+    const serial = rows.find((r) => r.payee === "Merchant");
+    expect(serial).toMatchObject({ date: "2022-12-31", amountCents: -500, error: null });
+  });
+});
+
+describe("Scotiabank CSV", () => {
+  it("maps Sub-description to payee, Description to memo, and flips amounts", () => {
+    const rows = rowsFrom(parseBankCsv(SCOTIA_CSV, "scotiabank"));
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toMatchObject({
+      date: "2025-05-10",
+      payee: "New Westminstbc",
+      memo: "taverna greka",
+      amountCents: -3788,
+      error: null,
+    });
+    expect(rows[1]).toMatchObject({
+      date: "2025-04-29",
+      payee: "U",
+      memo: "thank you",
+      amountCents: 512407,
+      error: null,
+    });
+    // Empty Sub-description falls back to Description so the row stays importable.
+    expect(rows[2]).toMatchObject({
+      date: "2025-05-08",
+      payee: "netflix",
+      memo: "",
+      amountCents: -2399,
+      error: null,
+    });
+  });
+});
+
+describe("TD headerless CSV", () => {
+  it("maps positional columns and computes inflow minus outflow", () => {
+    const rows = rowsFrom(parseBankCsv(TD_CSV, "td"));
+    expect(rows).toHaveLength(4);
+    expect(rows[0]).toMatchObject({
+      date: "2026-04-24",
+      payee: "OPEN ACCOUNT",
+      memo: "",
+      amountCents: 0,
+      error: "Amount is zero",
+    });
+    expect(rows[1]).toMatchObject({
+      date: "2026-04-30",
+      payee: "MONTHLY ACCOUNT FEE",
+      amountCents: -419,
+      error: null,
+    });
+    expect(rows[2]).toMatchObject({
+      date: "2026-04-30",
+      payee: "ACCT BAL REBATE",
+      amountCents: 419,
+      error: null,
+    });
+    expect(rows[3]).toMatchObject({
+      date: "2026-05-15",
+      payee: "Concur Canada PAY",
+      amountCents: 442865,
+      error: null,
+    });
+  });
+});
+
+describe("fromDate filtering", () => {
+  it("includes the boundary date and later rows", () => {
+    const rows = rowsFrom(parseBankCsv(TD_CSV, "td", { fromDate: "2026-04-30" }));
+    expect(rows).toHaveLength(3);
+    expect(rows.some((r) => r.date === "2026-04-24")).toBe(false);
+    expect(rows.some((r) => r.date === "2026-04-30")).toBe(true);
+  });
+
+  it("can exclude every transaction", () => {
+    const result = parseBankCsv(EQ_CSV, "eqbank", { fromDate: "2030-01-01" });
+    expect(result.error).toBeNull();
+    expect(result.rowCount).toBe(0);
+    expect(parseCsvImport(result.csv!).rows).toHaveLength(0);
+  });
+
+  it("ignores malformed fromDate values", () => {
+    const rows = rowsFrom(parseBankCsv(EQ_CSV, "eqbank", { fromDate: "not-a-date" }));
+    expect(rows).toHaveLength(2);
+  });
+});
+
+describe("bank CSV errors and edge cases", () => {
+  it("rejects empty files", () => {
+    expect(parseBankCsv("", "eqbank")).toEqual({
+      csv: null,
+      rowCount: 0,
+      error: "The file is empty",
+    });
+    expect(parseBankCsv("\n  \n", "eqbank")).toEqual({
+      csv: null,
+      rowCount: 0,
+      error: "The file is empty",
+    });
+  });
+
+  it("surfaces CSV quote errors", () => {
+    const result = parseBankCsv('Transfer date,Description,Amount\n"unclosed', "eqbank");
+    expect(result.csv).toBeNull();
+    expect(result.error).toContain("Unclosed quote");
+  });
+
+  it("rejects unknown bank ids at runtime", () => {
+    const result = parseBankCsv(EQ_CSV, "mystery" as BankImportId);
+    expect(result.csv).toBeNull();
+    expect(result.error).toBe("Unsupported bank: mystery");
+  });
+
+  it("emits just the canonical header when there are no data rows", () => {
+    const result = bankTableToCsv([], "td");
+    expect(result.error).toBeNull();
+    expect(result.rowCount).toBe(0);
+    expect(result.csv?.trim()).toBe("Date,Payee,Category,Memo,Outflow,Inflow");
+  });
+});

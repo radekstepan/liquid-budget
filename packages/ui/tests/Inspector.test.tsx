@@ -71,6 +71,8 @@ describe("Inspector", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /settings/i }));
     expect(screen.getByText("Import YNAB4 Backup")).toBeInTheDocument();
+    expect(screen.getByText("Import Bank CSV/XLS")).toBeInTheDocument();
+    expect(screen.queryByText("Import CSV")).not.toBeInTheDocument();
   });
 
   describe("ATB banner", () => {

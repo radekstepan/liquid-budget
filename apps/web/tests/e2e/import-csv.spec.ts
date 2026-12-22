@@ -7,8 +7,8 @@
 //     chosen account (apps/web/src/app/api/import/csv/route.ts)
 //   - API contract: malformed CSV is rejected with 400 and the DB is
 //     left untouched
-//   - UI flow: Settings cog → "Import CSV" opens a YNAB4-style
-//     preview where the user picks the account, toggles "Swap Payee
+//   - UI flow: Settings cog → "Import Bank CSV/XLS" opens a YNAB4-style
+//     preview where the user picks the bank/account, toggles "Swap Payee
 //     and Memo", and imports (Inspector.tsx + CsvImportModal.tsx)
 //
 // Like import.spec.ts this mutates a shared test DB, so it is serial
@@ -26,6 +26,12 @@ const SWAP_CSV = [
   "Date,Payee,Category,Memo,Outflow,Inflow",
   "13/08/2026,PHNOM PENH RESTAURANT,,Vancouver,28.08,",
   "13/08/2026,UBER TRIP,,Toronto,18.63,",
+].join("\n");
+
+const SCOTIABANK_CSV = [
+  "Filter,Date,Description,Sub-description,Status,Type of Transaction,Amount",
+  "x,2026-08-13,PHNOM PENH RESTAURANT,Vancouver,posted,Debit,28.08",
+  ",2026-08-13,UBER TRIP,Toronto,posted,Debit,18.63",
 ].join("\n");
 
 async function resetToDemo(request: import("@playwright/test").APIRequestContext) {
@@ -113,7 +119,7 @@ test("POST /api/import/csv skips duplicate rows on a second import", async ({ re
   await resetToDemo(request);
 });
 
-test("importing through the Settings menu previews, swaps Payee/Memo, and imports", async ({
+test("importing through the Settings menu previews, swaps Payee/Memo, and imports a bank CSV", async ({
   page,
   request,
 }) => {
@@ -124,31 +130,33 @@ test("importing through the Settings menu previews, swaps Payee/Memo, and import
   await expect(page.getByText("TD Unlimited Chequing")).toBeVisible();
 
   await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.getByText("Import CSV")).toHaveCount(0);
   const [chooser] = await Promise.all([
     page.waitForEvent("filechooser"),
-    page.getByText("Import CSV").click(),
+    page.getByText("Import Bank CSV/XLS").click(),
   ]);
   await chooser.setFiles({
-    name: "import.csv",
+    name: "scotia.csv",
     mimeType: "text/csv",
-    buffer: Buffer.from(SWAP_CSV, "utf-8"),
+    buffer: Buffer.from(SCOTIABANK_CSV, "utf-8"),
   });
 
   const modal = page.locator(".y-modal").last();
-  await expect(modal.getByText(/Import CSV/)).toBeVisible();
+  await expect(modal.getByText(/Import Bank CSV\/XLS/)).toBeVisible();
+  await modal.getByLabel("Bank statement format").selectOption("scotiabank");
   await expect(modal.getByText("PHNOM PENH RESTAURANT")).toBeVisible();
   await expect(modal.getByRole("button", { name: /^Import 2 transactions$/ })).toBeEnabled();
 
   await modal.getByText("Swap Payee and Memo").click();
   const firstRow = modal.locator("table.y-table tbody tr.y-row").first();
-  await expect(firstRow.locator("td").nth(1)).toHaveText("Vancouver");
-  await expect(firstRow.locator("td").nth(2)).toHaveText("PHNOM PENH RESTAURANT");
+  await expect(firstRow.locator("td").nth(1)).toHaveText("PHNOM PENH RESTAURANT");
+  await expect(firstRow.locator("td").nth(2)).toHaveText("Vancouver");
 
   await modal.getByRole("button", { name: /^Import 2 transactions$/ }).click();
   await expect(modal).toBeHidden();
 
   await page.getByRole("button", { name: /^Transactions/ }).click();
-  await expect(page.getByText("Vancouver", { exact: true })).toBeVisible();
+  await expect(page.getByText("PHNOM PENH RESTAURANT", { exact: true }).first()).toBeVisible();
 
   await resetToDemo(request);
 });

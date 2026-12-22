@@ -29,7 +29,8 @@
   },
   "dependencies": {
     "@ynab/logic": "workspace:*",
-    "@ynab/theme": "workspace:*"
+    "@ynab/theme": "workspace:*",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@testing-library/dom": "10.4.0",
