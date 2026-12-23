@@ -87,7 +87,13 @@ export function fillSubRowDefaults(
   });
 }
 
-/** Compact, high-contrast info chip for split-bill payer hints. */
+/**
+ * Compact, high-contrast info chip for split-bill payer hints.
+ *
+ * The chip stays on one line and is right-aligned with the amount field it
+ * belongs to. In narrow layouts (split sub-rows) it can extend left over the
+ * previous column instead of wrapping or overflowing to the right.
+ */
 export function SplitBillHint({
   children,
   compact = false,
@@ -96,16 +102,17 @@ export function SplitBillHint({
   compact?: boolean;
 }) {
   return (
-    <div
-      role="status"
-      className={
-        compact
-          ? "mt-0.5 inline-block rounded px-1.5 py-[1px] text-[10.5px] font-semibold leading-snug"
-          : "mt-1 inline-block rounded px-1.5 py-[2px] text-[11px] font-semibold leading-snug"
-      }
-      style={{ color: "var(--y-blue-dark)", background: "var(--y-blue-pale)" }}
-    >
-      {children}
+    <div role="status" className="flex justify-end">
+      <span
+        className={
+          compact
+            ? "mt-0.5 shrink-0 whitespace-nowrap rounded px-1.5 py-[1px] text-[10.5px] font-semibold leading-snug"
+            : "mt-1 shrink-0 whitespace-nowrap rounded px-1.5 py-[2px] text-[11px] font-semibold leading-snug"
+        }
+        style={{ color: "var(--y-blue-dark)", background: "var(--y-blue-pale)" }}
+      >
+        {children}
+      </span>
     </div>
   );
 }

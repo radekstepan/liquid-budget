@@ -130,7 +130,11 @@ describe("split-bill account hints in transaction modals", () => {
     fireEvent.change(screen.getByLabelText("Sub-transaction 1 amount"), {
       target: { value: "-25" },
     });
-    expect(screen.getByText("You paid for Susie")).toBeInTheDocument();
+    const hint = screen.getByText("You paid for Susie");
+    expect(hint).toBeInTheDocument();
+    // Single-line chip aligned to the right edge of the amount field.
+    expect(hint.className).toContain("whitespace-nowrap");
+    expect(hint.parentElement?.className).toContain("justify-end");
   });
 
   it("shows the hint in the recurring transaction add/edit modal too", () => {
