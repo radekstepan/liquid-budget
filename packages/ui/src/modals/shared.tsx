@@ -106,8 +106,8 @@ export function SplitBillHint({
       <span
         className={
           compact
-            ? "mt-0.5 shrink-0 whitespace-nowrap rounded px-1.5 py-[1px] text-[10.5px] font-semibold leading-snug"
-            : "mt-1 shrink-0 whitespace-nowrap rounded px-1.5 py-[2px] text-[11px] font-semibold leading-snug"
+            ? "mt-[3px] shrink-0 whitespace-nowrap rounded px-1.5 py-[1px] text-[10.5px] font-semibold leading-snug"
+            : "mt-[5px] shrink-0 whitespace-nowrap rounded px-1.5 py-[2px] text-[11px] font-semibold leading-snug"
         }
         style={{ color: "var(--y-blue-dark)", background: "var(--y-blue-pale)" }}
       >
