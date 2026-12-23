@@ -25,7 +25,8 @@ import type { Account, Transaction } from "./types.js";
  * the working balance. Single-sourced here so the server and the
  * client's optimistic reconcile preview agree byte-for-byte.
  */
-export const RECONCILE_ADJUSTMENT_MEMO = "Reconciliation balance";
+export const RECONCILE_ADJUSTMENT_PAYEE = "Reconciliation Balance Adjustment";
+export const RECONCILE_ADJUSTMENT_MEMO = "Entered automatically by Liquid";
 
 export type ReconcileState = {
   accountId: number;

@@ -8,7 +8,7 @@
 //      closes and the previously-cleared rows render the R glyph.
 //   2. Reconciliation with adjustment: enter a statement balance off
 //      by a small amount, pick a category, confirm — verify the
-//      synthetic "Reconciliation balance" row appears.
+//      synthetic "Reconciliation Balance Adjustment" row appears.
 //   3. Un-reconcile: re-open the modal on the same account, click
 //      the "undo" link, verify the R glyphs revert to C.
 //   4. API contract: POST /api/reconcile with a non-zero diff and no
@@ -103,10 +103,10 @@ test.describe("reconcile flow", () => {
     await modal.getByRole("button", { name: "Reconcile", exact: true }).click();
     await expect(modal).toBeHidden();
 
-    // A new transaction with the "Reconciliation balance" memo
-    // should appear in the register.
+    // A new transaction with the "Reconciliation Balance Adjustment"
+    // payee should appear in the register.
     await expect(
-      page.getByRole("row").filter({ hasText: "Reconciliation balance" })
+      page.getByRole("row").filter({ hasText: "Reconciliation Balance Adjustment" })
     ).toBeVisible();
 
     // The pill should remain absent.

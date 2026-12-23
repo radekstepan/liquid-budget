@@ -9,6 +9,7 @@ import * as schema from "../src/schema.js";
 import {
   getReconcileState,
   reconcileAccount,
+  RECONCILE_ADJUSTMENT_PAYEE,
   unreconcileAccount,
 } from "../src/queries/reconcile.js";
 import type { Db } from "../src/client.js";
@@ -121,7 +122,7 @@ describe("reconcileAccount idempotency (P1 reconcile-idempotency)", () => {
     const adjustments = await db
       .select({ id: schema.transactions.id })
       .from(schema.transactions)
-      .where(eq(schema.transactions.payee, "Reconciliation balance"));
+      .where(eq(schema.transactions.payee, RECONCILE_ADJUSTMENT_PAYEE));
     expect(adjustments).toHaveLength(1);
   });
 

@@ -5,19 +5,20 @@ import { accounts, categories, reconciliations, transactions } from "../schema.j
 import { assertValidISODate, TransactionError } from "./transactions.js";
 import {
   RECONCILE_ADJUSTMENT_MEMO,
+  RECONCILE_ADJUSTMENT_PAYEE,
   TRANSACTION_DUPLICATE_FLAG,
   todayISO,
   type ReconcileState,
 } from "@ynab/logic";
 
 /**
- * Sentinel memo used on the auto-generated adjustment row that
+ * Sentinel payee/memo used on the auto-generated adjustment row that
  * `reconcileAccount` creates when the user's statement balance does
  * not match the working balance. Defined in `@ynab/logic` and
  * re-exported here so the server and the client's optimistic
  * reconcile preview share one source of truth.
  */
-export { RECONCILE_ADJUSTMENT_MEMO };
+export { RECONCILE_ADJUSTMENT_MEMO, RECONCILE_ADJUSTMENT_PAYEE };
 
 export type { ReconcileState };
 
@@ -300,7 +301,7 @@ async function postAdjustment(
       accountId,
       categoryId,
       date,
-      payee: RECONCILE_ADJUSTMENT_MEMO,
+      payee: RECONCILE_ADJUSTMENT_PAYEE,
       memo: RECONCILE_ADJUSTMENT_MEMO,
       amount,
       status: "r",

@@ -316,7 +316,7 @@ export function ReconcileModal({
             Absorb the difference
           </div>
           <div className="y-hint text-[11px] mb-2">
-            YNAB4 records this as a single <em>Reconciliation balance</em> transaction
+            Liquid records this as a single <em>Reconciliation Balance Adjustment</em> transaction
             so your register matches the bank's number.
           </div>
           <div className="grid grid-cols-[1fr_auto] gap-2 items-end">
@@ -367,7 +367,7 @@ export function ReconcileModal({
               When you click <strong>Reconcile</strong>, a single transaction for{" "}
               <span className="y-num">{money(-diff, false)}</span> will be created in{" "}
               <em>{eligibleCategories.find((c) => c.id === adjustmentCategoryId)?.name}</em>{" "}
-              with memo "Reconciliation balance".
+              with memo "Entered automatically by Liquid".
             </div>
           )}
         </div>

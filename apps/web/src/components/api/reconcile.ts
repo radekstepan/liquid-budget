@@ -1,6 +1,6 @@
 import type { BudgetAppApi } from "@ynab/ui";
 import type { Account, Transaction } from "@ynab/logic";
-import { applyAccountDeltas, applyOptimisticReconcileFlips, computeReconcileState, RECONCILE_ADJUSTMENT_MEMO, todayISO, parseReconcileStateResponse } from "@ynab/logic";
+import { applyAccountDeltas, applyOptimisticReconcileFlips, computeReconcileState, RECONCILE_ADJUSTMENT_MEMO, RECONCILE_ADJUSTMENT_PAYEE, todayISO, parseReconcileStateResponse } from "@ynab/logic";
 import type { BudgetApiDeps } from "./types";
 import { jsonReq } from "./client";
 
@@ -73,7 +73,7 @@ export function createReconcileApi(deps: BudgetApiDeps): Pick<BudgetAppApi, "get
             accountId,
             categoryId: adjustmentCategoryId ?? null,
             date: statementDateEff,
-            payee: RECONCILE_ADJUSTMENT_MEMO,
+            payee: RECONCILE_ADJUSTMENT_PAYEE,
             memo: RECONCILE_ADJUSTMENT_MEMO,
             amount: adjustmentAmount.toFixed(2),
             status: "r",

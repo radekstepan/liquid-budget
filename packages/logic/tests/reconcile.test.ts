@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { applyOptimisticReconcileFlips, computeReconcileState } from "../src/reconcile.js";
+import {
+  applyOptimisticReconcileFlips,
+  computeReconcileState,
+  RECONCILE_ADJUSTMENT_MEMO,
+  RECONCILE_ADJUSTMENT_PAYEE,
+} from "../src/reconcile.js";
 import type { Account, Transaction } from "../src/types.js";
 
 function makeAccount(overrides: Partial<Account> = {}): Account {
@@ -30,6 +35,13 @@ function makeTx(overrides: Partial<Transaction>): Transaction {
     ...overrides,
   };
 }
+
+describe("reconciliation adjustment constants", () => {
+  it("uses the Liquid reconciliation payee and automatic memo", () => {
+    expect(RECONCILE_ADJUSTMENT_PAYEE).toBe("Reconciliation Balance Adjustment");
+    expect(RECONCILE_ADJUSTMENT_MEMO).toBe("Entered automatically by Liquid");
+  });
+});
 
 describe("computeReconcileState", () => {
   it("computes working balance, uncleared total, and counts for simple transactions", () => {
