@@ -134,6 +134,11 @@ export function defaultBankImportForFileName(fileName: string): BankImportId {
   return ext === "xls" || ext === "xlsx" ? "amex" : "eqbank";
 }
 
+export type DetectBankImportOptions = {
+  /** Restrict detection to formats compatible with the uploaded file kind. */
+  fileKind?: "csv" | "xls" | "xlsx";
+};
+
 function normalizeHeader(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
@@ -217,6 +222,97 @@ function resolveHeaderlessIndices(cfg: BankImportConfig): FieldIndices | null {
     if (outflow < 0 || inflow < 0) return null;
   }
   return { date, description, payee, amount, outflow, inflow, alreadySigned: false };
+}
+
+/**
+ * Count how many of a format's configured header fields are present in a
+ * candidate header row. Used only for ranking; `resolveHeaderIndices` has
+ * already verified the required fields.
+ */
+function headerMatchScore(row: readonly string[], cfg: BankImportConfig): number {
+  const columns = new Set(
+    row.map((cell) => normalizeHeader(cell ?? "")).filter(Boolean)
+  );
+  let score = 0;
+  for (const field of [
+    cfg.dateField,
+    cfg.descriptionField,
+    cfg.payeeField,
+    cfg.amountField,
+    cfg.outflowField,
+    cfg.inflowField,
+    cfg.signedAmountColumn,
+  ]) {
+    if (field && columns.has(normalizeHeader(field))) score++;
+  }
+  return score;
+}
+
+function looksLikeHeaderlessTdRows(rows: readonly (readonly string[])[]): boolean {
+  let dataRows = 0;
+  let amountRows = 0;
+  for (const row of rows) {
+    if (isEmptyRow(row)) continue;
+    const date = parseBankDate(cellAt(row ?? [], 0), "dmy");
+    const description = cellAt(row ?? [], 1);
+    if (!date || !description || (row?.length ?? 0) < 4) return false;
+    const outflow = cellAt(row ?? [], 2);
+    const inflow = cellAt(row ?? [], 3);
+    if (outflow !== "" && parseAmount(outflow) == null) return false;
+    if (inflow !== "" && parseAmount(inflow) == null) return false;
+    if (outflow !== "" || inflow !== "") amountRows++;
+    dataRows++;
+    if (dataRows >= 10) break;
+  }
+  return dataRows > 0 && amountRows > 0;
+}
+
+/**
+ * Identify which supported bank statement format matches a table of cells
+ * (already parsed from CSV or read from a spreadsheet). Header-based formats
+ * are matched first; TD's headerless CSV layout is recognized from its first
+ * few data rows.
+ */
+export function detectBankImportFormat(
+  rows: readonly (readonly string[])[],
+  opts: DetectBankImportOptions = {}
+): BankImportId | null {
+  if (rows.length === 0) return null;
+  const kind: BankImportFileKind | undefined =
+    opts.fileKind === "xlsx" ? "xls" : opts.fileKind;
+  const candidates = BANK_IMPORT_OPTIONS.filter(
+    (opt) => kind == null || BANK_IMPORT_CONFIGS[opt.id].fileKind === kind
+  );
+
+  let best: { id: BankImportId; score: number } | null = null;
+  for (const opt of candidates) {
+    const cfg = BANK_IMPORT_CONFIGS[opt.id];
+    if (cfg.headerless) continue;
+    for (const rawRow of rows) {
+      if (isEmptyRow(rawRow)) continue;
+      const row = rawRow ?? [];
+      if (!resolveHeaderIndices(row, cfg)) continue;
+      const score = headerMatchScore(row, cfg);
+      if (!best || score > best.score) best = { id: opt.id, score };
+      break;
+    }
+  }
+  if (best) return best.id;
+
+  if ((kind == null || kind === "csv") && looksLikeHeaderlessTdRows(rows)) {
+    return "td";
+  }
+  return null;
+}
+
+export function detectBankImportCsvFormat(text: string): BankImportId | null {
+  let rows: string[][];
+  try {
+    rows = parseCsv(text);
+  } catch {
+    return null;
+  }
+  return detectBankImportFormat(rows, { fileKind: "csv" });
 }
 
 function formatIsoUtc(date: Date): string {

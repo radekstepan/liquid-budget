@@ -5,11 +5,13 @@ import {
   bankImportFileExtension,
   bankTableToCsv,
   defaultBankImportForFileName,
+  detectBankImportCsvFormat,
+  detectBankImportFormat,
   isBankImportId,
   parseBankCsv,
   type BankImportId,
 } from "../src/bank-import.js";
-import { parseCsvImport } from "../src/csv-import.js";
+import { parseCsv, parseCsvImport } from "../src/csv-import.js";
 
 const EQ_CSV = [
   "Transfer date,Description,Amount",
@@ -87,6 +89,25 @@ describe("bank import configs", () => {
     expect(defaultBankImportForFileName("statement.csv")).toBe("eqbank");
     expect(isBankImportId("td")).toBe(true);
     expect(isBankImportId("unknown")).toBe(false);
+  });
+
+  it("detects statement formats from CSV contents instead of the first option", () => {
+    expect(detectBankImportCsvFormat(EQ_CSV)).toBe("eqbank");
+    expect(detectBankImportCsvFormat(SCOTIA_CSV)).toBe("scotiabank");
+    expect(detectBankImportCsvFormat(SCOTIA_BALANCE_CSV)).toBe("scotiabank");
+    expect(detectBankImportCsvFormat(TD_CSV)).toBe("td");
+    expect(detectBankImportCsvFormat("Date,Payee,Amount\n2023-01-01,Store,-10.00")).toBeNull();
+    expect(detectBankImportCsvFormat("not,a,bank,statement\nfoo,bar,baz,qux")).toBeNull();
+  });
+
+  it("detects statement formats from parsed table rows", () => {
+    expect(detectBankImportFormat(parseCsv(EQ_CSV), { fileKind: "csv" })).toBe("eqbank");
+    expect(detectBankImportFormat(parseCsv(SCOTIA_CSV), { fileKind: "csv" })).toBe(
+      "scotiabank"
+    );
+    expect(detectBankImportFormat(parseCsv(TD_CSV), { fileKind: "csv" })).toBe("td");
+    expect(detectBankImportFormat(amexTable(), { fileKind: "xls" })).toBe("amex");
+    expect(detectBankImportFormat(amexTable(), { fileKind: "xlsx" })).toBe("amex");
   });
 });
 

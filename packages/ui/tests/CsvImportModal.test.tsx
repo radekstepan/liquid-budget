@@ -414,6 +414,11 @@ describe("CsvImportModal", () => {
   });
 
   describe("bank statement mode", () => {
+    function selectBank(label: string) {
+      fireEvent.click(screen.getByRole("button", { name: "Bank statement format" }));
+      fireEvent.click(screen.getByRole("option", { name: label }));
+    }
+
     function renderBankModal(
       file: File,
       onImport = vi.fn().mockResolvedValue(undefined),
@@ -452,9 +457,14 @@ describe("CsvImportModal", () => {
       expect(screen.getByText("-$4.50")).toBeInTheDocument();
       expect(screen.getByText(/2 importable · 0 skipped/)).toBeInTheDocument();
 
-      const select = screen.getByLabelText("Bank statement format");
-      expect(select).toHaveValue("eqbank");
-      expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual([
+      const formatButton = screen.getByRole("button", { name: "Bank statement format" });
+      expect(formatButton).toHaveTextContent("EQ Bank (CSV)");
+      fireEvent.click(formatButton);
+      expect(
+        within(screen.getByRole("listbox"))
+          .getAllByRole("option")
+          .map((o) => o.textContent)
+      ).toEqual([
         "EQ Bank (CSV)",
         "American Express (XLS)",
         "Scotiabank (CSV)",
@@ -462,7 +472,28 @@ describe("CsvImportModal", () => {
       ]);
     });
 
-    it("re-parses when switching banks, swaps Payee/Memo, and imports canonical CSV", async () => {
+    it("auto-detects headerless TD CSV format on initial open", async () => {
+      const file = makeNamedTextFile(
+        [
+          "2026-04-24,OPEN ACCOUNT,,,0",
+          "2026-04-30,MONTHLY ACCOUNT FEE,4.19,,8995.81",
+          "2026-05-15,Concur Canada PAY,,4428.65,13428.65",
+        ].join("\n"),
+        "activity.csv"
+      );
+      renderBankModal(file);
+
+      await waitFor(() => expect(screen.getByText("MONTHLY ACCOUNT FEE")).toBeInTheDocument());
+      expect(screen.getByRole("button", { name: "Bank statement format" })).toHaveTextContent(
+        "TD (CSV)"
+      );
+      expect(screen.getByText("OPEN ACCOUNT")).toBeInTheDocument();
+      expect(screen.getByText("-$4.19")).toBeInTheDocument();
+      expect(screen.getByText("$4,428.65")).toBeInTheDocument();
+      expect(screen.getByText(/2 importable · 1 skipped/)).toBeInTheDocument();
+    });
+
+    it("auto-detects Scotia CSV and re-parses when switching banks, swaps Payee/Memo, and imports canonical CSV", async () => {
       const file = makeNamedTextFile(
         [
           "Filter,Date,Description,Sub-description,Status,Type of Transaction,Amount",
@@ -470,26 +501,30 @@ describe("CsvImportModal", () => {
           ",2025-04-29,thank you,U,posted,Credit,-5124.07",
           ",2025-05-08,netflix,,posted,Debit,23.99",
         ].join("\n"),
-        "scotia.csv"
+        "statement.csv"
       );
       const { onImport } = renderBankModal(file);
 
-      // Default for .csv is EQ Bank, so the mismatch is explained up front.
-      await waitFor(() =>
-        expect(screen.getByText("Could not parse bank statement")).toBeInTheDocument()
-      );
-      expect(screen.getByText(/Transfer date/)).toBeInTheDocument();
-
-      fireEvent.change(screen.getByLabelText("Bank statement format"), {
-        target: { value: "scotiabank" },
-      });
       await waitFor(() =>
         expect(screen.getByText("New Westminstbc")).toBeInTheDocument()
       );
+      expect(screen.getByRole("button", { name: "Bank statement format" })).toHaveTextContent(
+        "Scotiabank (CSV)"
+      );
+      expect(screen.queryByText("Could not parse bank statement")).not.toBeInTheDocument();
       expect(screen.getByText("taverna greka")).toBeInTheDocument();
       expect(screen.getByText("-$37.88")).toBeInTheDocument();
       expect(screen.getByText("$5,124.07")).toBeInTheDocument();
       expect(screen.getByText(/3 importable · 0 skipped/)).toBeInTheDocument();
+
+      selectBank("EQ Bank (CSV)");
+      await waitFor(() =>
+        expect(screen.getByText("Could not parse bank statement")).toBeInTheDocument()
+      );
+      selectBank("Scotiabank (CSV)");
+      await waitFor(() =>
+        expect(screen.getByText("New Westminstbc")).toBeInTheDocument()
+      );
 
       fireEvent.click(screen.getByLabelText(/swap payee and memo/i));
       const first = screen.getAllByRole("row")[1]!;
@@ -523,9 +558,6 @@ describe("CsvImportModal", () => {
         "scotia.csv"
       );
       renderBankModal(file);
-      fireEvent.change(screen.getByLabelText("Bank statement format"), {
-        target: { value: "scotiabank" },
-      });
       await waitFor(() => expect(screen.getByText(/3 importable/)).toBeInTheDocument());
 
       fireEvent.change(screen.getByLabelText("Import from date"), {
@@ -549,7 +581,9 @@ describe("CsvImportModal", () => {
       const { onImport } = renderBankModal(file);
 
       await waitFor(() => expect(screen.getByText("Starbucks")).toBeInTheDocument());
-      expect(screen.getByLabelText("Bank statement format")).toHaveValue("amex");
+      expect(screen.getByRole("button", { name: "Bank statement format" })).toHaveTextContent(
+        "American Express (XLS)"
+      );
       expect(screen.getByText("COFFEE SHOP")).toBeInTheDocument();
       expect(screen.getByText("-$10.50")).toBeInTheDocument();
       expect(screen.getByText("$200.00")).toBeInTheDocument();
@@ -615,9 +649,6 @@ describe("CsvImportModal", () => {
         "Basic_7624_122226.csv"
       );
       renderBankModal(file, vi.fn().mockResolvedValue(undefined), existing);
-      fireEvent.change(screen.getByLabelText("Bank statement format"), {
-        target: { value: "scotiabank" },
-      });
       await waitFor(() => expect(screen.getByText("1/Equatex Ag-0102")).toBeInTheDocument());
       expect(screen.getByText("$5,016.06")).toBeInTheDocument();
       expect(screen.getByText("-$3.95")).toBeInTheDocument();

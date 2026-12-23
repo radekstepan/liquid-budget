@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Account, RenameRule, Transaction } from "@ynab/logic";
 import {
   BANK_IMPORT_OPTIONS,
@@ -15,7 +15,7 @@ import {
 } from "@ynab/logic";
 import { Checkbox, Notice, Select, money, cx } from "@ynab/theme";
 import { Modal, Field, Btn } from "./ui.js";
-import { parseBankFile } from "./bankImportFile.js";
+import { detectBankFileFormat, parseBankFile } from "./bankImportFile.js";
 
 export function CsvImportModal({
   accounts,
@@ -47,17 +47,25 @@ export function CsvImportModal({
   const [bank, setBank] = useState<BankImportId>(
     () => initialBank ?? defaultBankImportForFileName(file.name)
   );
+  const bankTouchedRef = useRef(false);
   const [fromDate, setFromDate] = useState("");
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
+    bankTouchedRef.current = false;
+    setBank(initialBank ?? defaultBankImportForFileName(file.name));
     setText(null);
     setBytes(null);
     setReadError(null);
     const ext = bankImportFileExtension(file.name);
     const readSpreadsheet = bankMode && (ext === "xls" || ext === "xlsx");
+    const detectFormat = (content: { text?: string; bytes?: Uint8Array }) => {
+      if (!bankMode || initialBank != null || bankTouchedRef.current) return;
+      const detected = detectBankFileFormat({ fileName: file.name, ...content });
+      if (detected) setBank(detected);
+    };
     if (readSpreadsheet) {
       if (typeof file.arrayBuffer !== "function") {
         setReadError("This browser cannot read spreadsheet files.");
@@ -68,7 +76,10 @@ export function CsvImportModal({
       file
         .arrayBuffer()
         .then((buf) => {
-          if (alive) setBytes(new Uint8Array(buf));
+          if (!alive) return;
+          const nextBytes = new Uint8Array(buf);
+          setBytes(nextBytes);
+          detectFormat({ bytes: nextBytes });
         })
         .catch((e: unknown) => {
           if (alive) setReadError(String(e));
@@ -77,7 +88,9 @@ export function CsvImportModal({
       file
         .text()
         .then((t) => {
-          if (alive) setText(t);
+          if (!alive) return;
+          setText(t);
+          detectFormat({ text: t });
         })
         .catch((e: unknown) => {
           if (alive) setReadError(String(e));
@@ -86,7 +99,7 @@ export function CsvImportModal({
     return () => {
       alive = false;
     };
-  }, [file, bankMode]);
+  }, [file, bankMode, initialBank]);
 
   const availableAccounts = useMemo(() => accounts.filter((a) => !a.archived), [accounts]);
   const accountNameById = useMemo(() => new Map(accounts.map((a) => [a.id, a.name])), [accounts]);
@@ -241,12 +254,14 @@ export function CsvImportModal({
 
       {bankMode && (
         <Field label="Bank statement format">
-          <select
-            id="bank-import-format"
+          <Select
             value={bank}
-            onChange={(e) => setBank(e.target.value as BankImportId)}
-            className="y-input w-full"
-            aria-label="Bank statement format"
+            onChange={(v) => {
+              bankTouchedRef.current = true;
+              setBank(v as BankImportId);
+            }}
+            className="w-full"
+            ariaLabel="Bank statement format"
             disabled={importing}
           >
             {BANK_IMPORT_OPTIONS.map((opt) => (
@@ -254,7 +269,7 @@ export function CsvImportModal({
                 {opt.label}
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
       )}
 

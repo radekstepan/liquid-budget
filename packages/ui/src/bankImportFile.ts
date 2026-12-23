@@ -2,6 +2,8 @@ import * as XLSX from "xlsx";
 import {
   bankImportFileExtension,
   bankTableToCsv,
+  detectBankImportFormat,
+  detectBankImportCsvFormat,
   parseBankCsv,
   type BankImportId,
   type BankStatementConversion,
@@ -44,6 +46,32 @@ export function readWorkbookRows(bytes: Uint8Array | ArrayBuffer): string[][] {
       return cell == null ? "" : String(cell);
     })
   );
+}
+
+export type DetectBankFileFormatInput = {
+  fileName: string;
+  text?: string;
+  bytes?: Uint8Array | ArrayBuffer;
+};
+
+/**
+ * Detect which supported bank statement format matches an uploaded file's
+ * contents. Returns null when the contents don't match any known format.
+ */
+export function detectBankFileFormat(input: DetectBankFileFormatInput): BankImportId | null {
+  const ext = bankImportFileExtension(input.fileName);
+  if (ext === "csv") {
+    return input.text == null ? null : detectBankImportCsvFormat(input.text);
+  }
+  if (ext === "xls" || ext === "xlsx") {
+    if (input.bytes == null) return null;
+    try {
+      return detectBankImportFormat(readWorkbookRows(input.bytes), { fileKind: "xls" });
+    } catch {
+      return null;
+    }
+  }
+  return null;
 }
 
 export type ParseBankFileInput = {
