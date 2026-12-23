@@ -72,7 +72,8 @@ export async function updateSingleOrTransferTransaction(
 ) {
   const isConvertingSplit =
     (body.mode === "single" &&
-      (body.categoryId !== undefined ||
+      (opts?.explicitSingle ||
+        body.categoryId !== undefined ||
         body.amount !== undefined ||
         "transferAccountId" in body)) ||
     (body.mode === "transfer" && "transferAccountId" in body && body.transferAccountId !== undefined);
@@ -104,6 +105,53 @@ export async function updateSingleOrTransferTransaction(
   });
 }
 
+function sameNullableNumber(a: number | null | undefined, b: number | null | undefined): boolean {
+  return (a == null ? null : Number(a)) === (b == null ? null : Number(b));
+}
+
+/**
+ * True when a PATCH would change any locked structural field. Memo is
+ * deliberately excluded: reconciled rows stay locked against financial
+ * and identity edits, but memo annotations remain editable without
+ * unreconciling. Calls that post the full row (the edit modal) compare
+ * values against the stored row so unchanged fields are not treated as
+ * edits.
+ */
+function structuralChangesBeyondMemo(
+  existing: typeof transactions.$inferSelect,
+  patch: UpdateTransactionInput
+): boolean {
+  if (patch.accountId !== undefined && Number(patch.accountId) !== Number(existing.accountId)) {
+    return true;
+  }
+  if (patch.categoryId !== undefined && !sameNullableNumber(patch.categoryId, existing.categoryId)) {
+    return true;
+  }
+  if (
+    patch.transferAccountId !== undefined &&
+    !sameNullableNumber(patch.transferAccountId, existing.transferAccountId)
+  ) {
+    return true;
+  }
+  if (patch.date !== undefined && String(patch.date) !== existing.date) return true;
+  if (
+    patch.payee !== undefined &&
+    String(patch.payee).trim() !== String(existing.payee ?? "").trim()
+  ) {
+    return true;
+  }
+  if (patch.amount !== undefined && Number(patch.amount) !== Number(existing.amount)) {
+    return true;
+  }
+  if (patch.incomeMonth !== undefined && (patch.incomeMonth ?? null) !== (existing.incomeMonth ?? null)) {
+    return true;
+  }
+  if (patch.isIncome !== undefined && Boolean(patch.isIncome) !== Boolean(existing.isIncome)) {
+    return true;
+  }
+  return false;
+}
+
 export async function updateTransaction(db: Database, id: number, patch: UpdateTransactionInput) {
   const [existing] = await db.select().from(transactions).where(eq(transactions.id, id));
   if (!existing) return null;
@@ -114,28 +162,18 @@ export async function updateTransaction(db: Database, id: number, patch: UpdateT
     );
   }
 
-  const touchesStructuralFields =
-    patch.accountId !== undefined ||
-    patch.categoryId !== undefined ||
-    patch.transferAccountId !== undefined ||
-    patch.date !== undefined ||
-    patch.payee !== undefined ||
-    patch.memo !== undefined ||
-    patch.amount !== undefined ||
-    patch.incomeMonth !== undefined ||
-    patch.isIncome !== undefined;
-
+  const changesBeyondMemo = structuralChangesBeyondMemo(existing, patch);
   const isUnreconciling = patch.status === "u";
   const isUnreconcilingTransfer = patch.transferStatus === "u";
 
-  if (existing.status === "r" && !isUnreconciling && (patch.status !== undefined || touchesStructuralFields)) {
+  if (existing.status === "r" && !isUnreconciling && (patch.status !== undefined || changesBeyondMemo)) {
     throw new TransactionError(
       "Transaction is reconciled and locked. Unreconcile before editing.",
       422
     );
   }
 
-  if (existing.transferStatus === "r" && !isUnreconcilingTransfer && (patch.transferStatus !== undefined || touchesStructuralFields)) {
+  if (existing.transferStatus === "r" && !isUnreconcilingTransfer && (patch.transferStatus !== undefined || changesBeyondMemo)) {
     throw new TransactionError(
       "Transaction is reconciled and locked. Unreconcile before editing.",
       422
@@ -144,7 +182,7 @@ export async function updateTransaction(db: Database, id: number, patch: UpdateT
 
   if (existing.parentId != null) {
     const [parent] = await db.select().from(transactions).where(eq(transactions.id, existing.parentId));
-    if (parent && (parent.status === "r" || parent.transferStatus === "r") && !isUnreconciling && (patch.status !== undefined || touchesStructuralFields)) {
+    if (parent && (parent.status === "r" || parent.transferStatus === "r") && !isUnreconciling && (patch.status !== undefined || changesBeyondMemo)) {
       throw new TransactionError(
         "Transaction is reconciled and locked. Unreconcile before editing.",
         422
@@ -224,14 +262,16 @@ export async function updateTransaction(db: Database, id: number, patch: UpdateT
     const [current] = await db.select().from(transactions).where(eq(transactions.id, id));
     if (!current) return null;
 
-    if (current.status === "r" && !isUnreconciling && (patch.status !== undefined || touchesStructuralFields)) {
+    const currentChangesBeyondMemo = structuralChangesBeyondMemo(current, patch);
+
+    if (current.status === "r" && !isUnreconciling && (patch.status !== undefined || currentChangesBeyondMemo)) {
       throw new TransactionError(
         "Transaction is reconciled and locked. Unreconcile before editing.",
         422
       );
     }
 
-    if (current.transferStatus === "r" && !isUnreconcilingTransfer && (patch.transferStatus !== undefined || touchesStructuralFields)) {
+    if (current.transferStatus === "r" && !isUnreconcilingTransfer && (patch.transferStatus !== undefined || currentChangesBeyondMemo)) {
       throw new TransactionError(
         "Transaction is reconciled and locked. Unreconcile before editing.",
         422
@@ -251,7 +291,10 @@ export async function updateTransaction(db: Database, id: number, patch: UpdateT
         throw new TransactionError("Split transaction cannot be a transfer", 400);
       }
       const children = await getChildren(db, id);
-      if (children.some((c) => c.status === "r" || c.transferStatus === "r")) {
+      if (
+        children.some((c) => c.status === "r" || c.transferStatus === "r") &&
+        (patch.status !== undefined || currentChangesBeyondMemo)
+      ) {
         throw new TransactionError(
           "Transaction is reconciled and locked. Unreconcile before editing.",
           422

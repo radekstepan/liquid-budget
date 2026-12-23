@@ -11,6 +11,73 @@ import { getAccountInfo, getTransferTargetInfo, closedAccountMessage } from "./a
 import { applyBalance, getAccountName, getChildren, assertSplitsBalancedOr4xx } from "./shared.js";
 import type { SubTransactionInput, UpdateSplitParentFields } from "./types.js";
 
+type SplitRow = typeof transactions.$inferSelect;
+type SplitChildRow = Awaited<ReturnType<typeof getChildren>>[number];
+
+/** Parent-side fields that are locked on a reconciled split (memo excluded). */
+function splitParentChangesBeyondMemo(
+  parent: SplitRow,
+  fields: UpdateSplitParentFields
+): boolean {
+  if (fields.amount !== undefined && Number(fields.amount) !== Number(parent.amount)) return true;
+  if (fields.date !== undefined && String(fields.date) !== parent.date) return true;
+  if (
+    fields.payee !== undefined &&
+    String(fields.payee).trim() !== String(parent.payee ?? "").trim()
+  ) {
+    return true;
+  }
+  if (fields.status !== undefined && fields.status !== parent.status) return true;
+  if (fields.flagColor !== undefined && sanitizeFlagColor(fields.flagColor) !== (parent.flagColor ?? null)) {
+    return true;
+  }
+  if (
+    fields.transferAccountId !== undefined &&
+    (fields.transferAccountId ?? null) !== (parent.transferAccountId ?? null)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function sameSplitChildExceptMemo(oldChild: SplitChildRow, next: SubTransactionInput): boolean {
+  if (next.id == null || Number(next.id) !== oldChild.id) return false;
+  if (Number(next.amount) !== Number(oldChild.amount)) return false;
+  const nextTransfer =
+    next.transferAccountId != null ? Number(next.transferAccountId) : null;
+  if ((oldChild.transferAccountId ?? null) !== nextTransfer) return false;
+  const nextCategory = next.categoryId != null ? Number(next.categoryId) : null;
+  if ((oldChild.categoryId ?? null) !== nextCategory) return false;
+  if (next.transferStatus !== undefined && next.transferStatus !== oldChild.transferStatus) {
+    return false;
+  }
+  if (next.payee !== undefined && next.payee !== null && next.payee !== "") {
+    if (String(next.payee) !== String(oldChild.payee ?? "")) return false;
+  }
+  return true;
+}
+
+/** True when every incoming child matches a distinct existing child on all non-memo fields. */
+function splitChildrenMemoOnly(
+  oldChildren: SplitChildRow[],
+  children: SubTransactionInput[]
+): boolean {
+  if (children.length !== oldChildren.length) return false;
+  const byId = new Map(oldChildren.map((c) => [c.id, c]));
+  if (byId.size !== oldChildren.length) return false;
+  const seen = new Set<number>();
+
+  for (const child of children) {
+    if (child.id == null) return false;
+    const id = Number(child.id);
+    const oldChild = byId.get(id);
+    if (!oldChild || seen.has(id)) return false;
+    seen.add(id);
+    if (!sameSplitChildExceptMemo(oldChild, child)) return false;
+  }
+  return true;
+}
+
 export async function updateSplit(
   db: Database,
   parentId: number,
@@ -31,9 +98,6 @@ export async function updateSplit(
     const [parent] = await db.select().from(transactions).where(eq(transactions.id, parentId));
     if (!parent) {
       throw new TransactionError("split parent not found", 404);
-    }
-    if (parent.status === "r" || parent.transferStatus === "r") {
-      throw new TransactionError("Reconciled split transaction cannot be modified.", 422);
     }
     if (parent.parentId != null) {
       throw new TransactionError("target row is a split child, not a split parent");
@@ -63,8 +127,65 @@ export async function updateSplit(
     }
 
     const oldChildren = await getChildren(db, parentId);
-    if (oldChildren.some((c) => c.status === "r" || c.transferStatus === "r")) {
-      throw new TransactionError("Reconciled split transaction cannot be modified.", 422);
+    const hasReconciledRow =
+      parent.status === "r" ||
+      parent.transferStatus === "r" ||
+      oldChildren.some((c) => c.status === "r" || c.transferStatus === "r");
+    if (hasReconciledRow) {
+      const memoOnly =
+        !splitParentChangesBeyondMemo(parent, parentFields) &&
+        splitChildrenMemoOnly(oldChildren, children);
+      if (!memoOnly) {
+        throw new TransactionError("Reconciled split transaction cannot be modified.", 422);
+      }
+
+      // Memo annotations are editable without unreconciling. Update only
+      // the memo fields that actually changed; leave status, reconciliation
+      // links and balances untouched.
+      const newParentMemo =
+        parentFields.memo !== undefined
+          ? parentFields.memo == null
+            ? ""
+            : String(parentFields.memo)
+          : (parent.memo ?? "");
+      const parentMemoChanged =
+        parentFields.memo !== undefined && newParentMemo !== (parent.memo ?? "");
+
+      let updatedParent = parent;
+      if (parentMemoChanged || parent.needsReview) {
+        const parentSet: Record<string, unknown> = { needsReview: false };
+        if (parentMemoChanged) parentSet.memo = newParentMemo;
+        const [row] = await db
+          .update(transactions)
+          .set(parentSet)
+          .where(eq(transactions.id, parentId))
+          .returning();
+        if (row) updatedParent = row;
+      }
+
+      const updatedChildren: SplitChildRow[] = [];
+      for (const c of children) {
+        const old = oldChildren.find((oc) => oc.id === Number(c.id))!;
+        const desiredMemo =
+          c.memo !== undefined
+            ? c.memo == null
+              ? ""
+              : String(c.memo)
+            : parentFields.memo !== undefined
+              ? newParentMemo
+              : (old.memo ?? "");
+        if (desiredMemo !== (old.memo ?? "")) {
+          const [row] = await db
+            .update(transactions)
+            .set({ memo: desiredMemo, needsReview: false })
+            .where(eq(transactions.id, old.id))
+            .returning();
+          updatedChildren.push(row ?? { ...old, memo: desiredMemo });
+        } else {
+          updatedChildren.push(old);
+        }
+      }
+      return { parent: updatedParent, children: updatedChildren };
     }
 
     if (oldChildren.length > 0) {

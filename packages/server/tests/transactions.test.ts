@@ -3935,9 +3935,16 @@ describe("transactions queries", () => {
             message: /reconciled and locked/i,
           });
 
-          // 2. Attempting to change other fields (memo, payee, amount) without unreconciling must fail with 422
+          // 2. Memo annotations stay editable on a reconciled row without
+          // changing its reconciled status or reconciliation round.
+          const memoUpdated = await updateTransaction(db, t1.id, { memo: "New Memo" });
+          expect(memoUpdated?.memo).toBe("New Memo");
+          expect(memoUpdated?.status).toBe("r");
+          expect(memoUpdated?.reconciliationId).toBe(t1Db?.reconciliationId);
+
+          // Other edits (payee, amount) still require unreconciling.
           await expect(
-            updateTransaction(db, t1.id, { memo: "New Memo" })
+            updateTransaction(db, t1.id, { payee: "Another Payee" })
           ).rejects.toMatchObject({
             status: 422,
             name: "TransactionError",
@@ -3952,14 +3959,16 @@ describe("transactions queries", () => {
             message: /reconciled and locked/i,
           });
 
-          // Verify transaction was untouched in DB
+          // Verify the rejected edits left the reconciled row untouched
           const [t1DbAfter] = await db
             .select()
             .from(schema.transactions)
             .where(eq(schema.transactions.id, t1.id));
           expect(t1DbAfter?.status).toBe("r");
           expect(t1DbAfter?.reconciliationId).toBe(t1Db?.reconciliationId);
-          expect(t1DbAfter?.memo).toBe(t1Db?.memo);
+          expect(t1DbAfter?.payee).toBe(t1Db?.payee);
+          expect(t1DbAfter?.amount).toBe(t1Db?.amount);
+          expect(t1DbAfter?.memo).toBe("New Memo");
 
           // Verify account metadata was untouched
           const [acctAfter] = await db
@@ -4096,16 +4105,15 @@ describe("transactions queries", () => {
 
           const child1 = split.children[0]!;
 
-          // Attempting to update split child via updateTransaction must fail with 422
-          await expect(
-            updateTransaction(db, child1.id, { memo: "new child memo" })
-          ).rejects.toMatchObject({
-            status: 422,
-            name: "TransactionError",
-            message: /reconciled and locked/i,
+          // Memo annotations stay editable on a reconciled split child
+          const childMemoUpdated = await updateTransaction(db, child1.id, {
+            memo: "new child memo",
           });
+          expect(childMemoUpdated?.memo).toBe("new child memo");
+          expect(childMemoUpdated?.status).toBe("r");
+          expect(childMemoUpdated?.reconciliationId).toBeTruthy();
 
-          // Attempting to update split parent via updateTransaction must fail with 422
+          // Attempting to update split parent structural fields must fail with 422
           await expect(
             updateTransaction(db, split.parent.id, { payee: "New Store" })
           ).rejects.toMatchObject({
@@ -4130,6 +4138,121 @@ describe("transactions queries", () => {
             status: 422,
             name: "TransactionError",
             message: /reconciled and locked/i,
+          });
+        });
+
+        it("updateSplit: allows memo-only edits on a reconciled split and preserves reconciliation", async () => {
+          const db = openMigratedDb();
+          const { accountId, cat1Id, cat2Id } = await seedTestData(db);
+
+          const split = await createSplitWithChildren(
+            db,
+            {
+              accountId,
+              date: "2026-08-01",
+              payee: "Department Store",
+              memo: "Items",
+              amount: -8000,
+              status: "c",
+            },
+            [
+              { categoryId: cat1Id, amount: -5000, memo: "clothes" },
+              { categoryId: cat2Id, amount: -3000, memo: "shoes" },
+            ]
+          );
+
+          await reconcileAccount(db, {
+            accountId,
+            statementBalance: -8000,
+            statementDate: "2026-08-01",
+          });
+
+          const [parentBefore] = await db
+            .select()
+            .from(schema.transactions)
+            .where(eq(schema.transactions.id, split.parent.id));
+          const [accountBefore] = await db
+            .select()
+            .from(schema.accounts)
+            .where(eq(schema.accounts.id, accountId));
+          const [child1, child2] = split.children;
+
+          const result = await updateSplit(
+            db,
+            split.parent.id,
+            { memo: "Canadian Tire" },
+            [
+              {
+                id: child1!.id,
+                categoryId: cat1Id,
+                amount: -5000,
+                memo: "new clothes memo",
+              },
+              { id: child2!.id, categoryId: cat2Id, amount: -3000, memo: "shoes" },
+            ]
+          );
+
+          expect(result.parent.memo).toBe("Canadian Tire");
+          expect(result.parent.status).toBe("r");
+          expect(result.parent.reconciliationId).toBe(parentBefore?.reconciliationId);
+          expect(result.children.find((c) => c.id === child1!.id)?.memo).toBe(
+            "new clothes memo"
+          );
+
+          const [parentAfter] = await db
+            .select()
+            .from(schema.transactions)
+            .where(eq(schema.transactions.id, split.parent.id));
+          expect(parentAfter?.memo).toBe("Canadian Tire");
+          expect(parentAfter?.status).toBe("r");
+          expect(parentAfter?.reconciliationId).toBe(parentBefore?.reconciliationId);
+          expect(parentAfter?.reconciledAt).toBe(parentBefore?.reconciledAt);
+
+          const [child1After] = await db
+            .select()
+            .from(schema.transactions)
+            .where(eq(schema.transactions.id, child1!.id));
+          expect(child1After?.memo).toBe("new clothes memo");
+          expect(child1After?.status).toBe("r");
+          expect(child1After?.reconciliationId).toBe(parentBefore?.reconciliationId);
+
+          const [accountAfter] = await db
+            .select()
+            .from(schema.accounts)
+            .where(eq(schema.accounts.id, accountId));
+          expect(accountAfter?.balance).toBe(accountBefore?.balance);
+
+          // Structural edits still require unreconciling.
+          await expect(
+            updateSplit(
+              db,
+              split.parent.id,
+              { payee: "Another Store" },
+              [
+                { id: child1!.id, categoryId: cat1Id, amount: -5000, memo: "new clothes memo" },
+                { id: child2!.id, categoryId: cat2Id, amount: -3000, memo: "shoes" },
+              ]
+            )
+          ).rejects.toMatchObject({
+            status: 422,
+            name: "TransactionError",
+            message: /Reconciled split transaction cannot be modified/,
+          });
+
+          await expect(
+            updateSplit(
+              db,
+              split.parent.id,
+              {},
+              [
+                { id: child1!.id, categoryId: cat1Id, amount: -4000, memo: "new clothes memo" },
+                { id: child2!.id, categoryId: cat2Id, amount: -4000, memo: "shoes" },
+              ]
+            )
+          ).rejects.toMatchObject({
+            status: 422,
+            name: "TransactionError",
+            message: /Reconciled split transaction cannot be modified/,
           });
         });
       });

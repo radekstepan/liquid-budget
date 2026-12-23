@@ -6,12 +6,15 @@ import {
   createAccount,
   createCategory,
   createCategoryGroup,
+  createSplitWithChildren,
   createTransaction,
   getDefaultDb,
+  reconcileAccount,
   resetAndSeedDatabase,
   transactions,
 } from "@ynab/server";
 import { DELETE, PATCH, POST } from "../src/app/api/transactions/route";
+import { buildTransactionPatchRequest } from "../src/components/api/transactions";
 
 vi.stubEnv("DATABASE_URL", ":memory:");
 
@@ -565,5 +568,267 @@ describe("PATCH /api/transactions (BUG-19)", () => {
         });
       });
     });
+  });
+});
+
+
+describe("buildTransactionPatchRequest", () => {
+  const base = {
+    id: 17826,
+    accountId: 3,
+    categoryId: null,
+    date: "2026-12-19",
+    payee: "Transfer : Susie",
+    memo: "",
+    amount: "995",
+    status: "r" as const,
+    transferStatus: "u" as const,
+    flagColor: null,
+    parentId: 17825,
+    transferAccountId: 63,
+    isIncome: false,
+    incomeMonth: null,
+  };
+
+  it("sends only memo when editing memo on a reconciled split child", () => {
+    const patch = buildTransactionPatchRequest(base as never, {
+      mode: "transfer",
+      id: 17826,
+      accountId: 3,
+      transferAccountId: 63,
+      categoryId: null,
+      date: "2026-12-19",
+      payee: "Transfer : Susie",
+      memo: "Canadian Tire",
+      amount: 995,
+      status: "r",
+      transferStatus: "u",
+      flagColor: null,
+      incomeMonth: null,
+    } as never);
+
+    expect(patch).toEqual({ mode: "transfer", memo: "Canadian Tire" });
+  });
+
+  it("keeps a real unreconcile status change while dropping status 'r'", () => {
+    const unreconcile = buildTransactionPatchRequest(base as never, {
+      mode: "transfer",
+      id: 17826,
+      accountId: 3,
+      transferAccountId: 63,
+      categoryId: null,
+      date: "2026-12-19",
+      payee: "Transfer : Susie",
+      memo: "Canadian Tire",
+      amount: 995,
+      status: "u",
+      transferStatus: "u",
+      flagColor: null,
+      incomeMonth: null,
+    } as never);
+    expect(unreconcile).toEqual({
+      mode: "transfer",
+      memo: "Canadian Tire",
+      status: "u",
+    });
+  });
+
+  it("passes split children through while omitting unchanged parent fields", () => {
+    const parent = {
+      id: 17825,
+      accountId: 3,
+      categoryId: null,
+      date: "2026-12-19",
+      payee: "Canadian Tire",
+      memo: "CANADIAN TIRE #479      MISSION",
+      amount: "6634",
+      status: "r" as const,
+      flagColor: null,
+      parentId: null,
+      transferAccountId: null,
+      isIncome: false,
+      incomeMonth: null,
+    };
+    const children = [
+      {
+        id: 17826,
+        payee: "Transfer : Susie",
+        categoryId: null,
+        transferAccountId: 63,
+        amount: 995,
+        memo: "Canadian Tire",
+      },
+      {
+        id: 17827,
+        payee: "Canadian Tire",
+        categoryId: 11,
+        transferAccountId: null,
+        amount: 5639,
+        memo: "",
+      },
+    ];
+    const patch = buildTransactionPatchRequest(parent as never, {
+      mode: "split",
+      id: 17825,
+      accountId: 3,
+      date: "2026-12-19",
+      payee: "Canadian Tire",
+      memo: "CANADIAN TIRE #479      MISSION",
+      amount: 6634,
+      status: "r",
+      flagColor: null,
+      categoryId: null,
+      transferAccountId: null,
+      incomeMonth: null,
+      subTransactions: children,
+    } as never);
+
+    expect(patch).toEqual({ mode: "split", subTransactions: children });
+    expect(patch).not.toHaveProperty("status");
+  });
+});
+
+
+describe("PATCH /api/transactions memo edits on reconciled rows", () => {
+  beforeEach(async () => {
+    const db = getDefaultDb();
+    await resetAndSeedDatabase(db);
+  });
+
+  it("allows memo-only PATCH on a reconciled split child", async () => {
+    const db = getDefaultDb();
+    const account = await createAccount(db, { name: "Card", kind: "credit" });
+    const group = await createCategoryGroup(db, { name: "Living" });
+    const cat1 = await createCategory(db, { groupId: group!.id, name: "Groceries" });
+    const cat2 = await createCategory(db, { groupId: group!.id, name: "Household" });
+
+    const split = await createSplitWithChildren(
+      db,
+      {
+        accountId: account!.id,
+        date: "2026-12-19",
+        payee: "Canadian Tire",
+        memo: "CANADIAN TIRE #479      MISSION",
+        amount: 6634,
+        status: "c",
+      },
+      [
+        { categoryId: cat1!.id, amount: 995, memo: "" },
+        { categoryId: cat2!.id, amount: 5639, memo: "" },
+      ]
+    );
+    await reconcileAccount(db, {
+      accountId: account!.id,
+      statementBalance: 6634,
+      statementDate: "2026-12-19",
+    });
+    const [child] = await db
+      .select()
+      .from(transactions)
+      .where(eq(transactions.id, split.children[0]!.id));
+
+    const req = new NextRequest("http://localhost:3000/api/transactions", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: child!.id, mode: "single", memo: "Canadian Tire" }),
+    });
+    const res = await PATCH(req);
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.memo).toBe("Canadian Tire");
+    expect(json.status).toBe("r");
+    expect(json.reconciliationId).toBe(child!.reconciliationId);
+
+    const [childAfter] = await db
+      .select()
+      .from(transactions)
+      .where(eq(transactions.id, child!.id));
+    expect(childAfter?.memo).toBe("Canadian Tire");
+    expect(childAfter?.status).toBe("r");
+    expect(childAfter?.reconciliationId).toBe(child!.reconciliationId);
+  });
+
+  it("allows memo-only split PATCH on a reconciled split parent and rejects structural edits", async () => {
+    const db = getDefaultDb();
+    const account = await createAccount(db, { name: "Card", kind: "credit" });
+    const group = await createCategoryGroup(db, { name: "Living" });
+    const cat1 = await createCategory(db, { groupId: group!.id, name: "Groceries" });
+    const cat2 = await createCategory(db, { groupId: group!.id, name: "Household" });
+
+    const split = await createSplitWithChildren(
+      db,
+      {
+        accountId: account!.id,
+        date: "2026-12-19",
+        payee: "Canadian Tire",
+        memo: "CANADIAN TIRE #479      MISSION",
+        amount: 6634,
+        status: "c",
+      },
+      [
+        { categoryId: cat1!.id, amount: 995, memo: "" },
+        { categoryId: cat2!.id, amount: 5639, memo: "" },
+      ]
+    );
+    await reconcileAccount(db, {
+      accountId: account!.id,
+      statementBalance: 6634,
+      statementDate: "2026-12-19",
+    });
+
+    const parent = split.parent!;
+    const [child1, child2] = (await db.select().from(transactions)).filter(
+      (t) => t.parentId === parent.id
+    );
+    const memoBody = {
+      id: parent.id,
+      mode: "split",
+      subTransactions: [
+        {
+          id: child1!.id,
+          payee: child1!.payee,
+          categoryId: child1!.categoryId,
+          transferAccountId: child1!.transferAccountId,
+          amount: Number(child1!.amount),
+          memo: "Canadian Tire",
+        },
+        {
+          id: child2!.id,
+          payee: child2!.payee,
+          categoryId: child2!.categoryId,
+          transferAccountId: child2!.transferAccountId,
+          amount: Number(child2!.amount),
+          memo: child2!.memo,
+        },
+      ],
+    };
+
+    const req = new NextRequest("http://localhost:3000/api/transactions", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(memoBody),
+    });
+    const res = await PATCH(req);
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.children.find((c: { id: number }) => c.id === child1!.id)?.memo).toBe(
+      "Canadian Tire"
+    );
+
+    const [child1After] = await db
+      .select()
+      .from(transactions)
+      .where(eq(transactions.id, child1!.id));
+    expect(child1After?.status).toBe("r");
+    expect(child1After?.reconciliationId).toBe(child1!.reconciliationId);
+    expect(child1After?.memo).toBe("Canadian Tire");
+
+    const structuralReq = new NextRequest("http://localhost:3000/api/transactions", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...memoBody, payee: "Another Store" }),
+    });
+    const structuralRes = await PATCH(structuralReq);
+    expect(structuralRes.status).toBe(422);
   });
 });
