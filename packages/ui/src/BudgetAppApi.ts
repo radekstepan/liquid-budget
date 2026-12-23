@@ -1,4 +1,4 @@
-import type { TransactionSavePayload, RecurringSavePayload, TransactionFlagColor } from "@ynab/logic";
+import type { TransactionSavePayload, RecurringSavePayload, TransactionFlagColor, AccountKind } from "@ynab/logic";
 import type { BulkUpdateTransactionPatch, DuplicateAnalysisResult, ImportSummary, MergeOverrides, ReconcileState, RenameSuggestResponse, RenameSuggestStatusResponse, TransactionMergeResponse } from "@ynab/logic";
 import type { SnapshotSummary } from "./SnapshotsView.js";
 
@@ -50,7 +50,7 @@ export type BudgetAppApi = {
   deleteGroup: (id: number) => Promise<void>;
   addAccount: (v: {
     name: string;
-    kind: "liquid" | "credit" | "offbudget";
+    kind: AccountKind;
     groupLabel: string;
     startingBalance?: number;
     balance?: number;
@@ -61,7 +61,7 @@ export type BudgetAppApi = {
     id: number,
     patch: {
       name?: string;
-      kind?: "liquid" | "credit" | "offbudget";
+      kind?: AccountKind;
       onBudget?: boolean;
       archived?: boolean;
       notes?: string;

@@ -246,6 +246,13 @@
       "when": 1794120426856,
       "tag": "0034_moaning_cardiac",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "6",
+      "when": 1798040992511,
+      "tag": "0035_pale_spirit",
+      "breakpoints": true
     }
   ]
 }

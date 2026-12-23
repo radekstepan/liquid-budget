@@ -288,7 +288,7 @@ export function parseTransactionMergeResponse(data: unknown): TransactionMergeRe
 export const AccountCreateSchema = z
   .object({
     name: z.string().min(1).max(255),
-    kind: z.enum(["liquid", "credit", "offbudget"]),
+    kind: z.enum(["liquid", "credit", "offbudget", "split"]),
     groupLabel: z.string().min(1).max(255),
     balance: z.number().int().optional().default(0),
     onBudget: z.boolean().optional(),
@@ -307,7 +307,7 @@ export const AccountCreateSchema = z
       return true;
     },
     {
-      message: "kind and onBudget must be consistent (offbudget requires onBudget: false, liquid/credit requires onBudget: true)",
+      message: "kind and onBudget must be consistent (offbudget requires onBudget: false, liquid/credit/split requires onBudget: true)",
     }
   );
 
@@ -315,7 +315,7 @@ export const AccountPatchSchema = z
   .object({
     id: z.number().int().positive(),
     name: z.string().min(1).max(255).optional(),
-    kind: z.enum(["liquid", "credit", "offbudget"]).optional(),
+    kind: z.enum(["liquid", "credit", "offbudget", "split"]).optional(),
     groupLabel: z.string().min(1).max(255).optional(),
     onBudget: z.boolean().optional(),
     sort: z.number().int().optional(),
@@ -332,7 +332,7 @@ export const AccountPatchSchema = z
       return true;
     },
     {
-      message: "kind and onBudget must be consistent (offbudget requires onBudget: false, liquid/credit requires onBudget: true)",
+      message: "kind and onBudget must be consistent (offbudget requires onBudget: false, liquid/credit/split requires onBudget: true)",
     }
   );
 
@@ -911,7 +911,7 @@ const LooseIdEntity = {
 export const AccountResponseSchema = z.looseObject({
   ...LooseIdEntity,
   name: z.string(),
-  kind: z.enum(["liquid", "credit", "offbudget"]),
+  kind: z.enum(["liquid", "credit", "offbudget", "split"]),
   groupLabel: z.string(),
   balance: z.string(),
   onBudget: z.boolean(),

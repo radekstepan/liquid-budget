@@ -1,5 +1,5 @@
 import { asc, desc, sql } from "drizzle-orm";
-import type { BudgetData } from "@ynab/logic";
+import type { AccountKind, BudgetData } from "@ynab/logic";
 import { buildBudgetIndex } from "@ynab/logic";
 import type { Db } from "../client.js";
 import { accounts, assignments, categoryGroups, categories, recurring, recurringSubTransactions, transactions } from "../schema.js";
@@ -43,7 +43,7 @@ export async function getBudgetData(db: Db): Promise<BudgetData> {
   const data: BudgetData = {
     accounts: accts.map((a) => ({
       ...a,
-      kind: a.kind as "liquid" | "credit" | "offbudget",
+      kind: a.kind as AccountKind,
       // SQLite stores real as number; logic types expect string
       balance: String(a.balance),
       lastReconciledBalance:

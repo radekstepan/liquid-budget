@@ -1,8 +1,10 @@
+export type AccountKind = "liquid" | "credit" | "offbudget" | "split";
+
 export type Account = {
   id: number;
   entityId?: string | null;
   name: string;
-  kind: "liquid" | "credit" | "offbudget";
+  kind: AccountKind;
   groupLabel: string;
   balance: string;
   onBudget: boolean;

@@ -566,7 +566,7 @@ function score(name: string, q: string): number {
 
 export function accountSublabel(a: Account): string {
   if (a.groupLabel) return a.groupLabel;
-  return a.kind === "credit" ? "Credit card" : a.kind === "offbudget" ? "Off budget" : "Account";
+  return a.kind === "credit" ? "Credit card" : a.kind === "offbudget" ? "Off budget" : a.kind === "split" ? "Split bills" : "Account";
 }
 
 function amountHint(f: Extract<Filter, { kind: "amount" }>): string {

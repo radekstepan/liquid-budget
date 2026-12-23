@@ -146,17 +146,22 @@ describe("Drizzle migrations", () => {
   it("enforces DB-level CHECK constraints (UNI-29 / BUG-12, F-19)", () => {
     migrate(ctx.db, { migrationsFolder: MIGRATIONS_FOLDER });
 
-    // accounts.kind CHECK constraint ('liquid', 'credit', 'offbudget')
+    // accounts.kind CHECK constraint ('liquid', 'credit', 'offbudget', 'split')
     expect(() => {
       ctx.raw.prepare(
         "INSERT INTO accounts (name, kind, group_label, balance, on_budget, sort) VALUES ('Bad', 'invalid_kind', 'Group', 0, 1, 0)"
       ).run();
     }).toThrow(/CHECK constraint failed/i);
 
-    // Valid account
+    // Valid accounts
     ctx.raw.prepare(
       "INSERT INTO accounts (id, name, kind, group_label, balance, on_budget, sort) VALUES (1, 'Good', 'liquid', 'Liquid', 0, 1, 0)"
     ).run();
+    expect(() => {
+      ctx.raw.prepare(
+        "INSERT INTO accounts (id, name, kind, group_label, balance, on_budget, sort) VALUES (2, 'Susie', 'split', 'Budget Accounts', 0, 1, 0)"
+      ).run();
+    }).not.toThrow();
 
     // transactions.status CHECK constraint ('u', 'c', 'r')
     expect(() => {

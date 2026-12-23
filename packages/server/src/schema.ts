@@ -55,7 +55,7 @@ export const accounts = sqliteTable(
     accountTypeRaw: text("account_type_raw"),
   },
   (t) => ({
-    kindCheck: check("accounts_kind_check", sql`${t.kind} IN ('liquid', 'credit', 'offbudget')`),
+    kindCheck: check("accounts_kind_check", sql`${t.kind} IN ('liquid', 'credit', 'offbudget', 'split')`),
   })
 );
 

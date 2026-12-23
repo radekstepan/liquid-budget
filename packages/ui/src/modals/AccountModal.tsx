@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import type { Account } from "@ynab/logic";
+import type { Account, AccountKind } from "@ynab/logic";
 import { dollarsToCents, evalAmount, num } from "@ynab/logic";
 import { TextField, Select, Notice } from "@ynab/theme";
 import { Modal, Field, Btn } from "../ui.js";
@@ -23,7 +23,7 @@ export function AccountModal({
   onClose: () => void;
   onSave: (v: {
     name: string;
-    kind: "liquid" | "credit" | "offbudget";
+    kind: AccountKind;
     groupLabel: string;
     balance?: number;
     onBudget: boolean;
@@ -35,7 +35,7 @@ export function AccountModal({
   onUnarchive?: () => Promise<void>;
 }) {
   const [name, setName] = useState(initial?.name ?? "");
-  const [kind, setKind] = useState<"liquid" | "credit" | "offbudget">(initial?.kind ?? "liquid");
+  const [kind, setKind] = useState<AccountKind>(initial?.kind ?? "liquid");
   const [balance, setBalance] = useState(
     initial != null ? (Math.abs(num(initial.balance)) / 100).toFixed(2) : ""
   );
@@ -59,7 +59,14 @@ export function AccountModal({
   const isArchived = Boolean(initial?.archived);
   const txCount = transactionCount ?? 0;
 
-  const groupLabel = kind === "liquid" ? "Liquid" : kind === "credit" ? "Credit Cards" : "Retirement";
+  const groupLabel =
+    kind === "liquid"
+      ? "Liquid"
+      : kind === "credit"
+        ? "Credit Cards"
+        : kind === "split"
+          ? "Budget Accounts"
+          : "Retirement";
   const save = () => {
     if (!name.trim()) return;
     const b = evalAmount(balance) ?? 0;
@@ -217,13 +224,14 @@ export function AccountModal({
             <Field label="Account Type">
               <Select
                 value={kind}
-                onChange={(v) => setKind(v as "liquid" | "credit" | "offbudget")}
+                onChange={(v) => setKind(v as AccountKind)}
                 className="w-full"
                 disabled={isEdit && txCount > 0}
               >
                 <option value="liquid">Checking / Savings / Cash</option>
                 <option value="credit">Credit Card</option>
                 <option value="offbudget">Tracking (Investment/Property)</option>
+                <option value="split">Split Bills (Shared with Others)</option>
               </Select>
             </Field>
             <Field label="Starting Balance">

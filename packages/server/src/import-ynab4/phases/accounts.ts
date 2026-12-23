@@ -42,11 +42,13 @@ export async function importAccounts(
   for (const acc of nonTombstoneAccounts) {
     ctx.accOnBudgetMap.set(acc.entityId, !!acc.onBudget);
     const kind =
-      acc.accountType === "CreditCard" || acc.accountType === "LineofCredit"
-        ? "credit"
-        : acc.onBudget
-        ? "liquid"
-        : "offbudget";
+      acc.splitBills === true
+        ? "split"
+        : acc.accountType === "CreditCard" || acc.accountType === "LineofCredit"
+          ? "credit"
+          : acc.onBudget
+            ? "liquid"
+            : "offbudget";
     ctx.accKindMap.set(acc.entityId, kind);
 
     const groupLabel = acc.onBudget

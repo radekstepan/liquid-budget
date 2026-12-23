@@ -1225,6 +1225,39 @@ describe("accounts queries", () => {
       });
     });
 
+    it("creates split-bill accounts on-budget like liquid accounts", async () => {
+      const row = await createAccount(db, {
+        name: "Susie",
+        kind: "split",
+        groupLabel: "Budget Accounts",
+        balance: 10000,
+      });
+      expect(row).toMatchObject({
+        name: "Susie",
+        kind: "split",
+        groupLabel: "Budget Accounts",
+        onBudget: true,
+        balance: 10000,
+      });
+      const [starting] = await db
+        .select()
+        .from(schema.transactions)
+        .where(eq(schema.transactions.accountId, row.id));
+      expect(starting?.isIncome).toBe(true);
+
+      await expect(
+        createAccount(db, { name: "Bad Split", kind: "split", onBudget: false })
+      ).rejects.toMatchObject({ name: "AccountError", status: 400 });
+    });
+
+    it("allows changing an empty account to and from the split-bill type", async () => {
+      const acct = await createAccount(db, { name: "Empty", kind: "liquid", balance: 0 });
+      const toSplit = await updateAccount(db, acct.id, { kind: "split" });
+      expect(toSplit).toMatchObject({ kind: "split", onBudget: true });
+      const back = await updateAccount(db, acct.id, { kind: "liquid" });
+      expect(back).toMatchObject({ kind: "liquid", onBudget: true });
+    });
+
     it("allows updating name, archived, groupLabel, or unchanged kind when transactions exist", async () => {
       const acct = await createAccount(db, {
         name: "Liquid Checking",

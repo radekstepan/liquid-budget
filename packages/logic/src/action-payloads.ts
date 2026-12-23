@@ -1,4 +1,5 @@
 import type {
+  AccountKind,
   BulkUpdateTransactionPatch,
   ClearedStatus,
   SubTransaction,
@@ -197,7 +198,7 @@ export type RecurringAutoPostActionPayload = {
 
 export type AccountSavePayload = {
   name: string;
-  kind: "liquid" | "credit" | "offbudget";
+  kind: AccountKind;
   groupLabel: string;
   startingBalance?: number;
 };

@@ -69,8 +69,8 @@ export async function seedDatabase(db: Db) {
       { name: "Rogers World Elite MC", kind: "credit",   groupLabel: "Credit Cards",    balance: 0,        onBudget: true,  sort: 6 },
       { name: "Capital One Aspire MC", kind: "credit",   groupLabel: "Credit Cards",    balance: 0,        onBudget: true,  sort: 7 },
       // ── Tracking accounts (reimbursement) ─────────────────────────────────
-      { name: "Susie",                 kind: "liquid",   groupLabel: "Tracking",        balance: -67428,   onBudget: true,  sort: 8 },
-      { name: "Parents",               kind: "liquid",   groupLabel: "Tracking",        balance: 373535,   onBudget: true,  sort: 9 },
+      { name: "Susie",                 kind: "split",    groupLabel: "Tracking",        balance: -67428,   onBudget: true,  sort: 8 },
+      { name: "Parents",               kind: "split",    groupLabel: "Tracking",        balance: 373535,   onBudget: true,  sort: 9 },
       // ── Off-budget: investments ────────────────────────────────────────────
       { name: "Wealthsimple Trade",    kind: "offbudget", groupLabel: "Investments",    balance: 0,        onBudget: false, sort: 10 },
       { name: "Wealthsimple TFSA",     kind: "offbudget", groupLabel: "Investments",    balance: 15367437, onBudget: false, sort: 11 },

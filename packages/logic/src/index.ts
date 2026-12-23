@@ -10,6 +10,7 @@ export * from "./recurring.js";
 export * from "./csv-import.js";
 export * from "./bank-import.js";
 export * from "./reconcile.js";
+export * from "./split-bills.js";
 export * from "./transfers.js";
 // Full YNAB4 engine
 export {

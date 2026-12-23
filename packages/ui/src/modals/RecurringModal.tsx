@@ -20,6 +20,7 @@ import {
   num,
   RECURRING_FREQUENCIES,
   isValidISODate,
+  splitBillMessage,
   todayISO,
   toRecurringPayload,
 } from "@ynab/logic";
@@ -95,6 +96,12 @@ export function RecurringModal({
   const transferDestAccount = useMemo(() => {
     return transferAccountId ? accounts.find((a) => a.id === Number(transferAccountId)) : null;
   }, [accounts, transferAccountId]);
+
+  const splitBillHint = splitBillMessage({
+    account: selectedAccount,
+    transferAccount: mode === "transfer" ? transferDestAccount : null,
+    amountCents: dollarsToCents(evalAmount(amount) ?? 0),
+  });
 
   const isTransferBoundary =
     mode === "transfer" &&
@@ -275,6 +282,11 @@ export function RecurringModal({
           />
           <AmountPreview value={amount} />
           <AmountFieldError value={amount} />
+          {splitBillHint && (
+            <div className="y-hint text-[11px] pt-1" role="status">
+              {splitBillHint}
+            </div>
+          )}
         </Field>
         <Field label="Frequency">
           <Select
@@ -426,6 +438,14 @@ export function RecurringModal({
                 ? (selectedAccount?.onBudget ? rowAmtCents : 0) + (targetAcc?.onBudget ? -rowAmtCents : 0)
                 : 0;
               const isRowBoundaryOutflow = isRowBoundary && rowNetOnBudget <= 0;
+              const rowSplitBillHint =
+                targetAcc?.kind === "split" && selectedAccount?.kind !== "split"
+                  ? splitBillMessage({
+                      account: selectedAccount,
+                      transferAccount: targetAcc,
+                      amountCents: rowAmtCents,
+                    })
+                  : null;
 
               const selectValue = row.transferAccountId
                 ? `transfer:${row.transferAccountId}`
@@ -513,17 +533,24 @@ export function RecurringModal({
                       className={inputClass}
                       aria-label={`Sub-transaction ${i + 1} memo`}
                     />
-                    <AmountFieldWithCalculator
-                      value={row.amount}
-                      onChange={(val) =>
-                        setSubRows((rs) =>
-                          rs.map((r, j) => (i === j ? { ...r, amount: val } : r))
-                        )
-                      }
-                      className={inputClass}
-                      ariaLabel={`Sub-transaction ${i + 1} amount`}
-                      calculatorLabel={`Open calculator for sub-transaction ${i + 1}`}
-                    />
+                    <div className="min-w-0">
+                      <AmountFieldWithCalculator
+                        value={row.amount}
+                        onChange={(val) =>
+                          setSubRows((rs) =>
+                            rs.map((r, j) => (i === j ? { ...r, amount: val } : r))
+                          )
+                        }
+                        className={inputClass}
+                        ariaLabel={`Sub-transaction ${i + 1} amount`}
+                        calculatorLabel={`Open calculator for sub-transaction ${i + 1}`}
+                      />
+                      {rowSplitBillHint && (
+                        <div className="y-hint text-[10.5px] pt-0.5" role="status">
+                          {rowSplitBillHint}
+                        </div>
+                      )}
+                    </div>
                     <button
                       type="button"
                       aria-label="Remove sub-transaction"

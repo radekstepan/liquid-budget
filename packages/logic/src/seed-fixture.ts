@@ -18,8 +18,8 @@ const accounts: Account[] = [
   { id: 7,  name: "Rogers World Elite MC", kind: "credit",    groupLabel: "Credit Cards",    balance: "0",         onBudget: true,  sort: 6 },
   { id: 8,  name: "Capital One Aspire MC", kind: "credit",    groupLabel: "Credit Cards",    balance: "0",         onBudget: true,  sort: 7 },
   // Tracking (reimbursement)
-  { id: 9,  name: "Susie",                 kind: "liquid",    groupLabel: "Tracking",        balance: "-25116",    onBudget: true,  sort: 8 },
-  { id: 10, name: "Parents",               kind: "liquid",    groupLabel: "Tracking",        balance: "373535",    onBudget: true,  sort: 9 },
+  { id: 9,  name: "Susie",                 kind: "split",     groupLabel: "Tracking",        balance: "-25116",    onBudget: true,  sort: 8 },
+  { id: 10, name: "Parents",               kind: "split",     groupLabel: "Tracking",        balance: "373535",    onBudget: true,  sort: 9 },
   // Off-budget: investments
   { id: 11, name: "Wealthsimple Trade",    kind: "offbudget", groupLabel: "Investments",     balance: "0",         onBudget: false, sort: 10 },
   { id: 12, name: "Wealthsimple TFSA",     kind: "offbudget", groupLabel: "Investments",     balance: "15412987",  onBudget: false, sort: 11 },

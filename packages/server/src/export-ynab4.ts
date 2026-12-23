@@ -366,6 +366,10 @@ export async function exportYnab4(
       hidden: Boolean(a.archived),
       isClosed: Boolean(a.archived),
       note: a.notes || "",
+      // Local extension (ignored by stock YNAB4): preserve the split-bill
+      // account type across our own export -> import round-trips. YNAB4's
+      // 11-value accountType enum has no split-bill counterpart.
+      ...(a.kind === "split" ? { splitBills: true } : {}),
       isTombstone: false,
       entityType: "account",
       entityVersion: `acc-v-${a.id}`,

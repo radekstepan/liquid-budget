@@ -1,5 +1,5 @@
 import { and, eq, isNotNull, or, sql } from "drizzle-orm";
-import { todayISO } from "@ynab/logic";
+import { todayISO, type AccountKind } from "@ynab/logic";
 import type { Database } from "../client.js";
 import { withTransaction } from "../transaction.js";
 import { accounts, assignments, categories, categoryGroups, recurring, recurringSubTransactions, transactions } from "../schema.js";
@@ -14,7 +14,7 @@ export class AccountError extends Error {
 
 export type CreateAccountInput = {
   name: string;
-  kind?: string;
+  kind?: AccountKind | string;
   groupLabel?: string;
   balance?: number;
   onBudget?: boolean;
@@ -24,7 +24,7 @@ export type CreateAccountInput = {
 
 export type UpdateAccountInput = {
   name?: string;
-  kind?: "liquid" | "credit" | "offbudget";
+  kind?: AccountKind;
   groupLabel?: string;
   onBudget?: boolean;
   sort?: number;

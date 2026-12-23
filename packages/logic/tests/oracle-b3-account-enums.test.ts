@@ -3,7 +3,7 @@
  *
  * Oracle port: YNAB4 account-enum + cleared-status + account-name-rule
  * semantics mapped onto this repo's shrunken `kind` taxonomy
- * (`types.ts` Account kind `liquid | credit | offbudget`), the `u/c/r`
+ * (`types.ts` Account kind `liquid | credit | offbudget | split`), the `u/c/r`
  * `ClearedStatus` union, and the contract/server account-name layer.
  *
  * Sources (17 tests):
@@ -26,7 +26,7 @@
  * // FORK: taxonomy simplification. This repo deliberately collapses the
  * oracle's 11-way AccountType taxonomy (Checking/Savings/CreditCard/Cash/
  * LineofCredit/Paypal/MerchantAccount/InvestmentAccount/Mortgage/
- * OtherAsset/OtherLiability) into 3 kinds (liquid/credit/offbudget), drops
+ * OtherAsset/OtherLiability) into 4 kinds (liquid/credit/offbudget/split), drops
  * the case-insensitive getEnumByName fold (kind parsing is exact and
  * case-sensitive), and has NO account-name validation helper: empty names
  * are rejected only by zod min(1), duplicates and backticks are accepted
@@ -123,8 +123,8 @@ function makeTx(overrides: Partial<Transaction>): Transaction {
 // ---------------------------------------------------------------------------
 
 describe("account kind taxonomy (oracle AccountType analogue)", () => {
-  it("accepts exactly the 3 kinds: liquid, credit, offbudget", () => {
-    for (const kind of ["liquid", "credit", "offbudget"] as const) {
+  it("accepts exactly the 4 kinds: liquid, credit, offbudget, split", () => {
+    for (const kind of ["liquid", "credit", "offbudget", "split"] as const) {
       const parsed = AccountCreateSchema.safeParse({ name: "A", kind, groupLabel: "G" });
       expect(parsed.success).toBe(true);
       if (parsed.success) expect(parsed.data.kind).toBe(kind);
@@ -152,9 +152,11 @@ describe("account kind taxonomy (oracle AccountType analogue)", () => {
     expect(credit.success && credit.data.kind).toBe("credit");
   });
 
-  it("recommended-on-budget analogue: onBudget defaults from kind (liquid/credit true, offbudget false)", () => {
+  it("recommended-on-budget analogue: onBudget defaults from kind (liquid/credit/split true, offbudget false)", () => {
     const offbudget = AccountCreateSchema.safeParse({ name: "Brokerage", kind: "offbudget", groupLabel: "G" });
     expect(offbudget.success && offbudget.data.onBudget).toBe(false);
+    const split = AccountCreateSchema.safeParse({ name: "Susie", kind: "split", groupLabel: "G" });
+    expect(split.success && split.data.onBudget).toBe(true);
   });
 
   it("enforces kind/onBudget consistency (offbudget+true and liquid/credit+false rejected)", () => {
@@ -166,6 +168,9 @@ describe("account kind taxonomy (oracle AccountType analogue)", () => {
     }).success).toBe(false);
     expect(AccountCreateSchema.safeParse({
       name: "V", kind: "credit", groupLabel: "G", onBudget: false,
+    }).success).toBe(false);
+    expect(AccountCreateSchema.safeParse({
+      name: "S", kind: "split", groupLabel: "G", onBudget: false,
     }).success).toBe(false);
     const bad = AccountCreateSchema.safeParse({
       name: "B", kind: "offbudget", groupLabel: "G", onBudget: true,
@@ -186,7 +191,7 @@ describe("account kind taxonomy (oracle AccountType analogue)", () => {
   it("kind values are their own wire names (toString identity analogue)", () => {
     // Oracle toString() returns the enum name; here the kind literal IS the
     // wire name — String(kind) round-trips through the response schema.
-    for (const kind of ["liquid", "credit", "offbudget"] as const) {
+    for (const kind of ["liquid", "credit", "offbudget", "split"] as const) {
       expect(String(kind)).toBe(kind);
       const parsed = AccountResponseSchema.safeParse({
         id: 7, name: "A", kind, groupLabel: "G",

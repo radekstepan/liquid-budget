@@ -369,7 +369,7 @@ export const Sidebar = memo(function Sidebar({
     setAccOverId(null);
   };
 
-  const liquid = activeAccounts.filter((a) => a.kind === "liquid");
+  const liquid = activeAccounts.filter((a) => a.kind === "liquid" || a.kind === "split");
   const credit = activeAccounts.filter((a) => a.kind === "credit");
   const off = activeAccounts.filter((a) => a.kind === "offbudget");
 
