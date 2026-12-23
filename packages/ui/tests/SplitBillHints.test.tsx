@@ -137,6 +137,24 @@ describe("split-bill account hints in transaction modals", () => {
     expect(hint.parentElement?.className).toContain("justify-end");
   });
 
+  it("shows the destination hint on a split child transfer when the source is also split-bill", () => {
+    render(
+      <TransactionModal
+        accounts={accounts}
+        categories={categories}
+        defaultAccountId={11}
+        initialMode="split"
+        onClose={() => {}}
+        onSave={() => {}}
+      />
+    );
+    pickPlaceholderSearchableByIndexByValue(/category or transfer…/i, 0, "transfer:10");
+    fireEvent.change(screen.getByLabelText("Sub-transaction 1 amount"), {
+      target: { value: "-25" },
+    });
+    expect(screen.getByText("You paid for Susie")).toBeInTheDocument();
+  });
+
   it("shows the hint in the recurring transaction add/edit modal too", () => {
     render(
       <RecurringModal

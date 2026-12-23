@@ -58,9 +58,13 @@ describe("AmountFieldWithCalculator", () => {
   it("renders the amount input with a calculator toggle and no open popover", () => {
     render(<CalculatorHarness initial="12.50" />);
     expect(screen.getByLabelText("Amount")).toHaveValue("12.50");
-    expect(
-      screen.getByRole("button", { name: "Open calculator" })
-    ).toHaveAttribute("aria-expanded", "false");
+    const toggle = screen.getByRole("button", { name: "Open calculator" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    // The button sits in a full-height flex box so it is vertically centered
+    // against the input rather than sitting slightly high on the baseline.
+    const positioner = toggle.parentElement?.parentElement;
+    expect(positioner?.className).toContain("inset-y-0");
+    expect(positioner?.className).toContain("items-center");
     expect(screen.queryByRole("dialog", { name: "Calculator" })).toBeNull();
   });
 

@@ -140,8 +140,10 @@ export function AmountFieldWithCalculator({
         style={{ paddingRight: 26 }}
       />
       {/* Positioned by this span: Tooltip renders its own `relative`
-          wrapper, so the button cannot anchor itself to the field. */}
-      <span className="absolute" style={{ right: 3, top: "50%", transform: "translateY(-50%)" }}>
+          wrapper, so the button cannot anchor itself to the field. A flex
+          box centers the button against the full input height (the inline
+          baseline previously left it slightly high). */}
+      <span className="absolute inset-y-0 flex items-center" style={{ right: 3 }}>
         <Tooltip tip="Calculate">
           <button
             ref={toggleRef}

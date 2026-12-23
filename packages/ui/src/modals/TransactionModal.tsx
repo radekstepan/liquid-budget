@@ -817,9 +817,13 @@ export function TransactionModal({
                     : 0;
                   const isRowBoundaryOutflow = isRowBoundary && rowNetOnBudget <= 0;
                   const rowSplitBillHint =
-                    targetAcc?.kind === "split" && selectedAccount?.kind !== "split"
+                    targetAcc?.kind === "split"
                       ? splitBillMessage({
-                          account: selectedAccount,
+                          // On a transfer to a split-bill account, describe the
+                          // destination side even when the source account is
+                          // also split-bill (otherwise the top-level source
+                          // hint would duplicate and hide the transfer message).
+                          account: selectedAccount?.kind === "split" ? undefined : selectedAccount,
                           transferAccount: targetAcc,
                           amountCents: rowAmtCents,
                         })
@@ -931,6 +935,7 @@ export function TransactionModal({
                           type="button"
                           aria-label="Remove sub-transaction"
                           className="y-btn y-btn--default px-2 py-[3px] text-[12px]"
+                          style={{ cursor: "pointer" }}
                           onClick={() =>
                             setSubRows((rs) => (rs.length > 2 ? rs.filter((_, j) => j !== i) : rs))
                           }

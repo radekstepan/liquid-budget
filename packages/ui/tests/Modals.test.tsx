@@ -1747,6 +1747,26 @@ describe("TransactionModal", () => {
       ).toBeTruthy();
     });
 
+    it("shows the pointer cursor on split sub-transaction remove buttons", () => {
+      render(
+        <TransactionModal
+          accounts={accounts}
+          categories={categories}
+          defaultAccountId={null}
+          initialMode="split"
+          onClose={() => {}}
+          onSave={() => {}}
+        />
+      );
+      const removeButtons = screen.getAllByRole("button", {
+        name: "Remove sub-transaction",
+      });
+      expect(removeButtons.length).toBeGreaterThan(0);
+      for (const button of removeButtons) {
+        expect(button).toHaveStyle("cursor: pointer");
+      }
+    });
+
     it("defaults added sub-rows from the parent memo", () => {
       render(
         <TransactionModal
