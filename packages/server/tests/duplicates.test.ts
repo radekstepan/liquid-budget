@@ -135,13 +135,13 @@ describe("analyzeUnflaggedDuplicates", () => {
     expect(row.flagColor).toBeNull();
   });
 
-  it("does not clear the internal marker on reconciled rows", async () => {
+  it("clears the internal marker on reconciled rows", async () => {
     const keeper = await insertTx(db, { payee: "Store" });
     const dup = await insertTx(db, { payee: "Store" });
     await analyzeUnflaggedDuplicates(db);
 
     // Make the duplicate reconciled, then remove the keeper so the group
-    // disappears — the reconciled row must keep its marker.
+    // disappears — the reconciled row must not keep the marker either way.
     await db
       .update(schema.transactions)
       .set({ status: "r" })
@@ -149,10 +149,10 @@ describe("analyzeUnflaggedDuplicates", () => {
     await db.delete(schema.transactions).where(eq(schema.transactions.id, keeper));
 
     const result = await analyzeUnflaggedDuplicates(db);
-    expect(result.clearedCount).toBe(0);
+    expect(result.clearedCount).toBe(1);
 
     const data = await getBudgetData(db);
-    expect(data.transactions.find((t) => t.id === dup)!.flagColor).toBe("duplicate");
+    expect(data.transactions.find((t) => t.id === dup)!.flagColor).toBeNull();
   });
 
   it("ignores split parents, split children, and transfers", async () => {
@@ -251,6 +251,34 @@ describe("dismissDuplicateGroup", () => {
     expect(second.groups).toHaveLength(0);
     expect(second.duplicateCount).toBe(0);
     expect(second.flaggedCount).toBe(0);
+  });
+
+  it("clears internal markers on reconciled rows without touching manual flags", async () => {
+    const reconciledDup = await insertTx(db, { payee: "Store", status: "r" });
+    await insertTx(db, { payee: "Store", status: "r", flagColor: "duplicate" });
+    await insertTx(db, { payee: "Store", status: "r", flagColor: "orange" });
+
+    const first = await analyzeUnflaggedDuplicates(db);
+    expect(first.groups).toHaveLength(1);
+    expect(first.clearedCount).toBe(1);
+    const fingerprint = first.groups[0]!.fingerprint;
+
+    // A reconciled row can never keep the internal duplicate marker, even
+    // if one is present when the group is explicitly confirmed.
+    await db
+      .update(schema.transactions)
+      .set({ flagColor: "duplicate" })
+      .where(eq(schema.transactions.id, reconciledDup));
+
+    const dismissed = await dismissDuplicateGroup(db, fingerprint);
+    expect(dismissed).toEqual({ dismissed: true, clearedCount: 1 });
+
+    const data = await getBudgetData(db);
+    expect(data.transactions.find((t) => t.flagColor === "duplicate")).toBeUndefined();
+    expect(data.transactions.find((t) => t.flagColor === "orange")).toBeDefined();
+
+    const second = await analyzeUnflaggedDuplicates(db);
+    expect(second.groups).toHaveLength(0);
   });
 
   it("leaves manual flags untouched and skips the whole group afterwards", async () => {

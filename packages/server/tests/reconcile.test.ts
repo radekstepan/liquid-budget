@@ -1255,6 +1255,56 @@ describe("reconcile queries", () => {
       );
     });
 
+    it("clears internal duplicate markers when reconciling while preserving manual flags", async () => {
+      const acct = await createAccount(db, { name: "Checking", kind: "liquid" });
+      await db.insert(schema.transactions).values([
+        {
+          accountId: acct.id,
+          date: "2026-04-01",
+          payee: "Store",
+          memo: "",
+          amount: -1000,
+          status: "c",
+          flagColor: "duplicate",
+        },
+        {
+          accountId: acct.id,
+          date: "2026-04-02",
+          payee: "Other Store",
+          memo: "",
+          amount: -2000,
+          status: "c",
+          flagColor: "red",
+        },
+        {
+          accountId: acct.id,
+          date: "2026-03-01",
+          payee: "Old Store",
+          memo: "",
+          amount: -500,
+          status: "r",
+          flagColor: "duplicate",
+        },
+      ]);
+
+      const rec = await reconcileAccount(db, {
+        accountId: acct.id,
+        statementBalance: -3500,
+        statementDate: "2026-04-30",
+      });
+      expect(rec.reconciledCount).toBe(2);
+
+      const rows = await db
+        .select()
+        .from(schema.transactions)
+        .where(eq(schema.transactions.accountId, acct.id));
+      expect(rows.find((r) => r.payee === "Store")?.status).toBe("r");
+      expect(rows.find((r) => r.payee === "Store")?.flagColor).toBeNull();
+      expect(rows.find((r) => r.payee === "Other Store")?.status).toBe("r");
+      expect(rows.find((r) => r.payee === "Other Store")?.flagColor).toBe("red");
+      expect(rows.find((r) => r.payee === "Old Store")?.flagColor).toBeNull();
+    });
+
     it("BUG-10: multi-round reconciliation and unreconciliation covering split transactions preserves consistent split-parent status across rounds without downgrade", async () => {
       const acct = await createAccount(db, { name: "Checking", kind: "liquid" });
       const [group] = await db.insert(schema.categoryGroups).values({ name: "General", sort: 0 }).returning();

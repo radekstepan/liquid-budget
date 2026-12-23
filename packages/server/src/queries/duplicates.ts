@@ -15,13 +15,15 @@ import { withTransaction } from "../transaction.js";
  * the register as a D badge.
  *
  * Only plain regular rows participate (no split parents/children, no
- * transfers). Reconciled duplicates are reported but never modified
- * (they are locked). Duplicates that already carry a manual flag are
- * reported but left untouched so the analysis never overrides a user
- * flag. Rows still carrying the "duplicate" marker that are no longer
- * part of an active duplicate group have it cleared. Groups the user
- * confirmed as legitimate (see {@link dismissDuplicateGroup}) are skipped
- * entirely, so confirmed rows are never re-flagged.
+ * transfers). Reconciled duplicates are reported but never flagged; any
+ * internal "duplicate" marker found on a reconciled row is cleared because
+ * a reconciled row is confirmed legitimate and must not carry the badge.
+ * Duplicates that already carry a manual flag are reported but left
+ * untouched so the analysis never overrides a user flag. Rows still
+ * carrying the "duplicate" marker that are no longer part of an active
+ * duplicate group have it cleared. Groups the user confirmed as legitimate
+ * (see {@link dismissDuplicateGroup}) are skipped entirely, so confirmed
+ * rows are never re-flagged.
  */
 export async function analyzeUnflaggedDuplicates(db: Db): Promise<DuplicateAnalysisResult> {
   const rows = await db
@@ -103,29 +105,22 @@ export async function analyzeUnflaggedDuplicates(db: Db): Promise<DuplicateAnaly
     }
 
     // Clear stale internal duplicate markers on rows that are no longer part
-    // of an active duplicate group (and are not reconciled / locked).
-    let clearedCount = 0;
-    for (const r of rows) {
-      if (r.id == null) continue;
-      if (activeDuplicateIds.has(r.id)) continue;
-      if (r.flagColor !== TRANSACTION_DUPLICATE_FLAG) continue;
-      if (r.status === "r") continue;
-      clearedCount++;
-    }
+    // of an active duplicate group, and always clear them on reconciled rows
+    // (locked/confirmed legitimate rows must never keep the duplicate badge).
+    const clearIds = rows
+      .filter(
+        (r) =>
+          r.id != null &&
+          r.flagColor === TRANSACTION_DUPLICATE_FLAG &&
+          (r.status === "r" || !activeDuplicateIds.has(r.id))
+      )
+      .map((r) => r.id!);
+    const clearedCount = clearIds.length;
     if (clearedCount > 0) {
-      const staleIds = rows
-        .filter(
-          (r) =>
-            r.id != null &&
-            !activeDuplicateIds.has(r.id) &&
-            r.flagColor === TRANSACTION_DUPLICATE_FLAG &&
-            r.status !== "r"
-        )
-        .map((r) => r.id!);
       await db
         .update(transactions)
         .set({ flagColor: null })
-        .where(inArray(transactions.id, staleIds));
+        .where(inArray(transactions.id, clearIds));
     }
 
     const duplicateCount = groups.reduce(
@@ -148,9 +143,11 @@ export async function analyzeUnflaggedDuplicates(db: Db): Promise<DuplicateAnaly
  * Confirm a duplicate group as legitimate. The fingerprint is recorded so
  * future analyses skip the group (see {@link analyzeUnflaggedDuplicates}),
  * and the internal duplicate marker is cleared from the group's rows
- * immediately so no re-run is needed to unflag them. Manual user flags are
- * never touched. Idempotent: dismissing twice, or dismissing a fingerprint
- * with no current group, succeeds without further changes.
+ * immediately so no re-run is needed to unflag them (reconciled rows
+ * included — reconciliation confirms the row is legitimate, and the
+ * internal duplicate marker is not a financial field). Manual user flags
+ * are never touched. Idempotent: dismissing twice, or dismissing a
+ * fingerprint with no current group, succeeds without further changes.
  */
 export async function dismissDuplicateGroup(
   db: Db,
@@ -207,8 +204,7 @@ export async function dismissDuplicateGroup(
         (r) =>
           r.id != null &&
           memberIds.includes(r.id) &&
-          r.flagColor === TRANSACTION_DUPLICATE_FLAG &&
-          r.status !== "r"
+          r.flagColor === TRANSACTION_DUPLICATE_FLAG
       )
       .map((r) => r.id!);
     if (clearIds.length > 0) {

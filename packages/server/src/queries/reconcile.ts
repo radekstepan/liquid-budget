@@ -3,7 +3,12 @@ import type { Database } from "../client.js";
 import { withTransaction } from "../transaction.js";
 import { accounts, categories, reconciliations, transactions } from "../schema.js";
 import { assertValidISODate, TransactionError } from "./transactions.js";
-import { RECONCILE_ADJUSTMENT_MEMO, todayISO, type ReconcileState } from "@ynab/logic";
+import {
+  RECONCILE_ADJUSTMENT_MEMO,
+  TRANSACTION_DUPLICATE_FLAG,
+  todayISO,
+  type ReconcileState,
+} from "@ynab/logic";
 
 /**
  * Sentinel memo used on the auto-generated adjustment row that
@@ -250,6 +255,19 @@ export async function reconcileAccount(
           sql`${transactions.date} <= ${statementDate}`,
           sql`${transactions.id} IN (SELECT parent_id FROM transactions WHERE parent_id IS NOT NULL)`,
           sql`${transactions.id} NOT IN (SELECT parent_id FROM transactions WHERE parent_id IS NOT NULL AND status != 'r')`
+        )
+      );
+
+    // Reconciled rows are confirmed legitimate and must never keep the
+    // internal duplicate marker. Manual user flags are left untouched.
+    await db
+      .update(transactions)
+      .set({ flagColor: null })
+      .where(
+        and(
+          eq(transactions.accountId, input.accountId),
+          sql`${transactions.date} <= ${statementDate}`,
+          eq(transactions.flagColor, TRANSACTION_DUPLICATE_FLAG)
         )
       );
 
