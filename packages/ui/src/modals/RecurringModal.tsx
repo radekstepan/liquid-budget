@@ -29,6 +29,7 @@ import { Modal, Field, Btn } from "../ui.js";
 import { AmountPreview, AmountFieldError, AmountFieldWithCalculator } from "../AmountInput.js";
 import {
   DateFieldError,
+  SplitBillHint,
   blankSubRow,
   fillSubRowDefaults,
   inputClass,
@@ -282,11 +283,7 @@ export function RecurringModal({
           />
           <AmountPreview value={amount} />
           <AmountFieldError value={amount} />
-          {splitBillHint && (
-            <div className="y-hint text-[11px] pt-1" role="status">
-              {splitBillHint}
-            </div>
-          )}
+          {splitBillHint && <SplitBillHint>{splitBillHint}</SplitBillHint>}
         </Field>
         <Field label="Frequency">
           <Select
@@ -546,9 +543,7 @@ export function RecurringModal({
                         calculatorLabel={`Open calculator for sub-transaction ${i + 1}`}
                       />
                       {rowSplitBillHint && (
-                        <div className="y-hint text-[10.5px] pt-0.5" role="status">
-                          {rowSplitBillHint}
-                        </div>
+                        <SplitBillHint compact>{rowSplitBillHint}</SplitBillHint>
                       )}
                     </div>
                     <button

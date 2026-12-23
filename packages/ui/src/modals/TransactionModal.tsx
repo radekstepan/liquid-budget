@@ -31,6 +31,7 @@ import { Modal, Field, Btn } from "../ui.js";
 import { AmountPreview, AmountFieldError, AmountFieldWithCalculator } from "../AmountInput.js";
 import {
   DateFieldError,
+  SplitBillHint,
   templateToSubRows,
   blankSubRow,
   fillSubRowDefaults,
@@ -604,11 +605,7 @@ export function TransactionModal({
               />
               <AmountPreview value={amount} />
               <AmountFieldError value={amount} />
-              {splitBillHint && (
-                <div className="y-hint text-[11px] pt-1" role="status">
-                  {splitBillHint}
-                </div>
-              )}
+              {splitBillHint && <SplitBillHint>{splitBillHint}</SplitBillHint>}
             </Field>
           </div>
 
@@ -927,9 +924,7 @@ export function TransactionModal({
                             calculatorLabel={`Open calculator for sub-transaction ${i + 1}`}
                           />
                           {rowSplitBillHint && (
-                            <div className="y-hint text-[10.5px] pt-0.5" role="status">
-                              {rowSplitBillHint}
-                            </div>
+                            <SplitBillHint compact>{rowSplitBillHint}</SplitBillHint>
                           )}
                         </div>
                         <button

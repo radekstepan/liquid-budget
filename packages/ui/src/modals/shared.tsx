@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import type { DraftSubRowInput, SplitTemplate } from "@ynab/logic";
 import { applySplitTemplate, isValidISODate } from "@ynab/logic";
 
@@ -84,4 +85,27 @@ export function fillSubRowDefaults(
     if (!next.payee && payee) next.payee = payee;
     return next;
   });
+}
+
+/** Compact, high-contrast info chip for split-bill payer hints. */
+export function SplitBillHint({
+  children,
+  compact = false,
+}: {
+  children: ReactNode;
+  compact?: boolean;
+}) {
+  return (
+    <div
+      role="status"
+      className={
+        compact
+          ? "mt-0.5 inline-block rounded px-1.5 py-[1px] text-[10.5px] font-semibold leading-snug"
+          : "mt-1 inline-block rounded px-1.5 py-[2px] text-[11px] font-semibold leading-snug"
+      }
+      style={{ color: "var(--y-blue-dark)", background: "var(--y-blue-pale)" }}
+    >
+      {children}
+    </div>
+  );
 }
