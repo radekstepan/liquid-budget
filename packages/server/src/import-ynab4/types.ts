@@ -122,4 +122,5 @@ export type Ynab4ImportContext = {
   skippedDuplicates: ImportSkippedEntry[];
   unknownFrequencies: Map<string, number>;
   collapsedSingleChildSplits: number;
+  collapsedSingleChildTransactionSplits: number;
 };

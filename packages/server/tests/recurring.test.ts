@@ -280,7 +280,7 @@ describe("recurring queries", () => {
         })
       ).rejects.toMatchObject({
         name: "RecurringError",
-        message: "split must have at least two sub-transactions",
+        message: "Split must have at least two sub-transactions",
       });
     });
 
@@ -795,7 +795,7 @@ describe("recurring queries", () => {
         updateRecurring(mock.db, 1, { subTransactions: [] })
       ).rejects.toMatchObject({
         name: "RecurringError",
-        message: "split must have at least two sub-transactions",
+        message: "Split must have at least two sub-transactions",
       });
     });
 
@@ -1488,7 +1488,7 @@ describe("recurring queries", () => {
       mock.respondWith("update:accounts", [{}]);
       mock.respondWith("update:recurring", [{ ...validRow, nextDate: "2026-07-01" }]);
 
-      // 3. Processing invalidRow: only 1 child -> throws RecurringError("split must have at least two sub-transactions")
+      // 3. Processing invalidRow: only 1 child -> throws RecurringError("Split must have at least two sub-transactions")
       mock.respondWithNth("select:recurring", 3, [invalidRow]);
       mock.respondWithNth("select:recurring_sub_transactions", 2, [
         { id: 1, recurringId: 91, categoryId: 2, amount: -10000, memo: "", sort: 0, transferAccountId: null },
@@ -1501,7 +1501,7 @@ describe("recurring queries", () => {
       expect(failures[0]).toMatchObject({
         id: 91,
         payee: "Corrupt Split",
-        error: "split must have at least two sub-transactions",
+        error: "Split must have at least two sub-transactions",
       });
 
       // Verify deactivation update was called for invalid rule

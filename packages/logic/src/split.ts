@@ -121,7 +121,7 @@ export function assertSplitsBalanced(
     return fail("Amount cannot be zero");
   }
   if (children.length < 2) {
-    return fail("split must have at least two sub-transactions");
+    return fail("Split must have at least two sub-transactions");
   }
   let sum = 0;
   for (let i = 0; i < children.length; i++) {
@@ -161,8 +161,8 @@ export type SplitRepairChild = SplitChildLike & {
  * - `filler-added`: legs disagreed with the parent — a filler leg for the
  *   difference was appended YNAB4-style (parent amount preserved).
  * - `single-child-kept`: one leg only — kept verbatim (parent rebased to
- *   the leg, matching import behavior); the UI validator still requires
- *   2+ legs for new writes, so a later UI edit must add a second leg.
+ *   the leg); the server importer then collapses the row into a regular
+ *   transaction because the UI validator requires 2+ legs for writes.
  * - `empty`: no legs at all — returned verbatim; callers skip these.
  */
 export type SplitRepairKind = "balanced" | "filler-added" | "single-child-kept" | "empty";
@@ -188,7 +188,8 @@ export type SplitRepairResult = {
  * the explicit bridge: it never throws, never mutates its inputs, and
  * always returns a parent + children pair whose legs sum to the parent
  * (except `empty`, which has no legs to repair, and `single-child-kept`,
- * which preserves YNAB4's single-leg split verbatim).
+ * which preserves the single leg for the importer to collapse after the
+ * import loop).
  *
  * Zero-amount legs are preserved as-is (they are valid YNAB4 rows);
  * amounts are rounded to integer cents before comparing.

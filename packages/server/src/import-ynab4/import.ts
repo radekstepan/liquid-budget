@@ -113,6 +113,7 @@ export async function importYnab4(
       skippedDuplicates: [],
       unknownFrequencies: new Map<string, number>(),
       collapsedSingleChildSplits: 0,
+      collapsedSingleChildTransactionSplits: 0,
     };
 
     importPayees(db, yPayees, ctx);
@@ -134,6 +135,11 @@ export async function importYnab4(
     if (ctx.collapsedSingleChildSplits > 0) {
       warnings.push(
         `Collapsed ${ctx.collapsedSingleChildSplits} single-child scheduled split(s) to plain recurring rows (YNAB4 splits need 2+ children)`
+      );
+    }
+    if (ctx.collapsedSingleChildTransactionSplits > 0) {
+      warnings.push(
+        `Collapsed ${ctx.collapsedSingleChildTransactionSplits} single-child split transaction(s) to plain transactions (splits need 2+ sub-transactions)`
       );
     }
     if (ctx.splitRepairedCount > 0) {

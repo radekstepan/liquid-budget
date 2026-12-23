@@ -253,6 +253,13 @@
       "when": 1798040992511,
       "tag": "0035_pale_spirit",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1798042192494,
+      "tag": "0036_collapse_single_child_splits",
+      "breakpoints": true
     }
   ]
 }

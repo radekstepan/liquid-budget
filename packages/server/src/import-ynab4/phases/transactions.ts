@@ -16,6 +16,7 @@ import {
 } from "../sentinels.js";
 import type { Ynab4ImportContext } from "../types.js";
 import { getOrCreateFallbackTransferCategory } from "./shared.js";
+import { collapseSingleChildSplits } from "../../queries/transactions/collapse.js";
 
 function noteIncomeSentinel(categoryId: unknown, ctx: Ynab4ImportContext): void {
   if (typeof categoryId === "string" && LEGACY_INCOME_SENTINELS.has(categoryId)) {
@@ -188,7 +189,8 @@ export async function importTransactions(
       // it, while our UI validator (`assertSplitsBalanced`) rejects such
       // splits on write — so the import repairs instead of throwing. A
       // filler leg preserves YNAB4's register total on the parent;
-      // single-leg splits are kept verbatim (rebased to the leg).
+      // single-leg splits are rebased to the leg here and collapsed to
+      // regular transactions at the end of importTransactions.
       const splitRepair = repairSplitForImport(
         ctx.convertAmount(t.amount),
         liveSubs.map((st: any) => ({ amount: ctx.convertAmount(st.amount) }))
@@ -897,5 +899,15 @@ export async function importTransactions(
         ctx.totalImportedTxCount++;
       }
     }
+  }
+
+  // A YNAB4 split with a single live leg is not a valid split in this app
+  // (the Edit modal rejects it with "Split must have at least two
+  // sub-transactions"). Collapse those rows into regular transactions or
+  // transfers so imported backups stay editable; balances are unchanged.
+  const collapsedSingleChildSplits = await collapseSingleChildSplits(db);
+  if (collapsedSingleChildSplits > 0) {
+    ctx.collapsedSingleChildTransactionSplits += collapsedSingleChildSplits;
+    ctx.totalImportedTxCount -= collapsedSingleChildSplits;
   }
 }

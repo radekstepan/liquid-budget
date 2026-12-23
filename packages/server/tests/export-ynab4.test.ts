@@ -829,7 +829,7 @@ describe("exportYnab4 & exportYnab4Zip", () => {
           isTombstone: false,
           entityType: "transaction",
         },
-        // 3. Split transaction
+        // 3. Split transaction (two legs: single-leg splits collapse on import)
         {
           entityId: "PARENT-SPLIT-UUID",
           accountId: "ACC-UUID-1",
@@ -844,8 +844,16 @@ describe("exportYnab4 & exportYnab4Zip", () => {
           subTransactions: [
             {
               entityId: "CHILD-SPLIT-UUID",
-              amount: -4000,
+              amount: -3000,
               memo: "Groceries split",
+              categoryId: "SC-UUID-1",
+              isTombstone: false,
+              entityType: "subTransaction",
+            },
+            {
+              entityId: "CHILD-SPLIT-UUID-2",
+              amount: -1000,
+              memo: "Household split",
               categoryId: "SC-UUID-1",
               isTombstone: false,
               entityType: "subTransaction",
@@ -937,7 +945,7 @@ describe("exportYnab4 & exportYnab4Zip", () => {
     const exportedSplitParent = ynabData.transactions.find((t: any) => t.entityId === "PARENT-SPLIT-UUID");
     expect(exportedSplitParent).toBeDefined();
     expect(exportedSplitParent.accountId).toBe("ACC-UUID-1");
-    expect(exportedSplitParent.subTransactions.length).toBe(1);
+    expect(exportedSplitParent.subTransactions.length).toBe(2);
     expect(exportedSplitParent.subTransactions[0].entityId).toBe("CHILD-SPLIT-UUID");
     expect(exportedSplitParent.subTransactions[0].parentTransactionId).toBe("PARENT-SPLIT-UUID");
     expect(exportedSplitParent.subTransactions[0].categoryId).toBe("SC-UUID-1");

@@ -421,8 +421,8 @@ describe("G-split: unbalanced splits get an auto-balance filler leg", () => {
     });
 
     const txs = await db.select().from(schema.transactions);
-    // 3 parents + 2 + 2 + 1 live legs + 1 filler.
-    expect(txs).toHaveLength(9);
+    // 2 split parents + 2 + 2 legs, plus the collapsed single-leg row.
+    expect(txs).toHaveLength(8);
 
     const repairedParent = txs.find((t) => t.entityId === "t_unbalanced");
     expect(repairedParent).toBeDefined();
@@ -440,14 +440,20 @@ describe("G-split: unbalanced splits get an auto-balance filler leg", () => {
     const balancedParent = txs.find((t) => t.entityId === "t_balanced");
     expect(txs.filter((t) => t.parentId === balancedParent!.id)).toHaveLength(2);
 
+    // A single-leg split is not a valid split in the app: collapse it to a
+    // plain transaction carrying the child's amount/category.
     const singleParent = txs.find((t) => t.entityId === "t_single");
+    expect(singleParent).toBeDefined();
     expect(Number(singleParent!.amount)).toBe(-2500);
-    expect(txs.filter((t) => t.parentId === singleParent!.id)).toHaveLength(1);
+    expect(singleParent!.parentId).toBeNull();
+    expect(singleParent!.categoryId).not.toBeNull();
+    expect(txs.filter((t) => t.parentId === singleParent!.id)).toHaveLength(0);
 
-    // Exactly one aggregated repair notice.
+    // The collapse is reported separately from split-sum repair.
     const repairWarnings = result.warnings.filter((w) => w.includes("auto-balance"));
     expect(repairWarnings).toHaveLength(1);
     expect(repairWarnings[0]).toContain("1 split transaction(s)");
+    expect(result.warnings.some((w) => w.includes("single-child split transaction"))).toBe(true);
 
     // Balance math: parents are excluded, legs drive the balance
     // (-60 -30 -10 -30 -20 -25 = -175).
