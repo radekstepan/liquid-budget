@@ -16,8 +16,9 @@ const account: Pick<Account, "id" | "name" | "lastReconciledAt" | "lastReconcile
   lastReconciledBalance: null,
 };
 
-// 3 cleared sum to 85050, 10 reconciled sum to 40000 → workingBalance = 125050
-// 2 uncleared sum to -5000
+// 3 cleared sum to 85050, 10 reconciled sum to 40000, 2 uncleared sum to -5000
+// Reconcile assumes all are cleared → workingBalance = 120050 (125050 - 5000),
+// and the 2 uncleared rows fold into the cleared count (3 + 2 = 5).
 const transactions: Transaction[] = [
   { id: 1, accountId: 7, categoryId: 10, date: "2026-06-01", payee: "C1", memo: "", amount: "50000", status: "c" },
   { id: 2, accountId: 7, categoryId: 10, date: "2026-06-02", payee: "C2", memo: "", amount: "25000", status: "c" },
@@ -67,12 +68,13 @@ function renderModal(overrides: Partial<Parameters<typeof ReconcileModal>[0]> = 
 }
 
 describe("ReconcileModal", () => {
-  it("shows the three summary stats", () => {
+  it("shows the three summary stats, assuming uncleared rows are cleared", () => {
     renderModal();
     expect(screen.getByText("Working Balance")).toBeInTheDocument();
-    expect(screen.getByText("$1,250.50")).toBeInTheDocument();
-    expect(screen.getByText(/3 cleared \+ reconciled/)).toBeInTheDocument();
+    expect(screen.getByText("$1,200.50")).toBeInTheDocument();
+    expect(screen.getByText(/5 cleared \+ reconciled/)).toBeInTheDocument();
     expect(screen.getByText("Uncleared")).toBeInTheDocument();
+    expect(screen.getByText("0 not yet on a statement")).toBeInTheDocument();
     expect(screen.getByText("Last Reconciled")).toBeInTheDocument();
     expect(screen.getByText("never")).toBeInTheDocument();
   });
@@ -129,10 +131,10 @@ describe("ReconcileModal", () => {
     });
     expect(onReconcile).toHaveBeenCalledWith({
       accountId: 7,
-      statementBalance: 125050,
+      statementBalance: 120050,
       statementDate: "2026-08-28",
       adjustmentCategoryId: null,
-      expectedWorkingBalance: 125050,
+      expectedWorkingBalance: 120050,
     });
   });
 
@@ -142,7 +144,7 @@ describe("ReconcileModal", () => {
       target: { value: "1000" },
     });
 
-    expect(screen.getByText("Difference: -$250.50")).toBeInTheDocument();
+    expect(screen.getByText("Difference: -$200.50")).toBeInTheDocument();
     expect(screen.getByText("Absorb the difference")).toBeInTheDocument();
     const reconcile = screen.getByRole("button", { name: /^reconcile$/i });
     expect(reconcile).toBeDisabled();
@@ -170,7 +172,7 @@ describe("ReconcileModal", () => {
       statementBalance: 100000,
       statementDate: "2026-08-28",
       adjustmentCategoryId: 10,
-      expectedWorkingBalance: 125050,
+      expectedWorkingBalance: 120050,
     });
   });
 
@@ -204,7 +206,7 @@ describe("ReconcileModal", () => {
     fireEvent.change(screen.getByPlaceholderText("0.00"), {
       target: { value: "1400" },
     });
-    expect(screen.getByText("Difference: +$149.50")).toBeInTheDocument();
+    expect(screen.getByText("Difference: +$199.50")).toBeInTheDocument();
   });
 
   it("excludes credit-card payment categories from the adjustment dropdown", () => {
@@ -243,7 +245,7 @@ describe("ReconcileModal", () => {
   it("allows an expression in the statement balance field", async () => {
     const { onReconcile } = renderModal();
     fireEvent.change(screen.getByPlaceholderText("0.00"), {
-      target: { value: "1000 + 250.50" },
+      target: { value: "1000 + 200.50" },
     });
     const reconcile = screen.getByRole("button", { name: /^reconcile$/i });
     expect(reconcile).toBeEnabled();
@@ -252,10 +254,10 @@ describe("ReconcileModal", () => {
     });
     expect(onReconcile).toHaveBeenCalledWith({
       accountId: 7,
-      statementBalance: 125050,
+      statementBalance: 120050,
       statementDate: "2026-08-28",
       adjustmentCategoryId: null,
-      expectedWorkingBalance: 125050,
+      expectedWorkingBalance: 120050,
     });
   });
 
@@ -303,10 +305,10 @@ describe("ReconcileModal", () => {
     });
     expect(onReconcile).toHaveBeenCalledWith({
       accountId: 7,
-      statementBalance: 125050,
+      statementBalance: 120050,
       statementDate: "2026-07-31",
       adjustmentCategoryId: null,
-      expectedWorkingBalance: 125050,
+      expectedWorkingBalance: 120050,
     });
   });
 
@@ -334,7 +336,7 @@ describe("ReconcileModal", () => {
 
     expect(await screen.findByText(/Account transactions changed since this modal was opened/)).toBeInTheDocument();
     expect(screen.getByText("$1,350.50")).toBeInTheDocument();
-    expect(screen.getByText("Difference: -$100.00")).toBeInTheDocument();
+    expect(screen.getByText("Difference: -$150.00")).toBeInTheDocument();
   });
 
   it("BUG-17: fetches fresh state on submission failure when onFetchState is provided", async () => {

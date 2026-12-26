@@ -28,7 +28,9 @@ export async function GET(req: Request) {
 
   const db = getDefaultDb();
   try {
-    const state = await getReconcileState(db, parsed.data.accountId, parsed.data.statementDate);
+    const state = await getReconcileState(db, parsed.data.accountId, parsed.data.statementDate, {
+      assumeAllCleared: true,
+    });
     return Response.json(state);
   } catch (e) {
     return apiErrorResponse(e);
@@ -85,7 +87,9 @@ export async function POST(req: Request) {
   } catch (e) {
     if (errorStatus(e) === 422) {
       try {
-        const state = await getReconcileState(db, body.accountId, body.statementDate);
+        const state = await getReconcileState(db, body.accountId, body.statementDate, {
+          assumeAllCleared: true,
+        });
         return Response.json({ error: errorMessage(e), state }, { status: 422 });
       } catch {
         // Fallback to standard error response

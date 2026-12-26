@@ -93,6 +93,35 @@ describe("reconcile queries", () => {
       expect(state.workingBalance).toBe(60000);
     });
 
+    it("assumeAllCleared folds uncleared totals into working balance and cleared count", async () => {
+      mock.respondWithNth("select:accounts", 1, [
+        { id: 1, name: "Chequing", balance: 70000, lastReconciledAt: null, lastReconciledBalance: null },
+      ]);
+      mock.respondWith("select:transactions", [
+        {
+          unclearedSum: 10000,
+          unclearedCount: 2,
+          clearedSum: 50000,
+          clearedCount: 3,
+          reconciledSum: 5000,
+          reconciledCount: 1,
+        },
+      ]);
+
+      const state = await getReconcileState(mock.db, 1, "2026-06-30", {
+        assumeAllCleared: true,
+      });
+      expect(state).toMatchObject({
+        accountId: 1,
+        accountName: "Chequing",
+        workingBalance: 65000,
+        unclearedTotal: 0,
+        unclearedCount: 0,
+        clearedCount: 5,
+        reconciledCount: 1,
+      });
+    });
+
     it("throws 404 when the account does not exist", async () => {
       mock.respondWith("select:accounts", []);
       await expect(getReconcileState(mock.db, 999)).rejects.toBeInstanceOf(
@@ -522,31 +551,41 @@ describe("reconcile queries", () => {
         },
       ]);
 
-      const state = await getReconcileState(db, acct.id, "2026-06-30");
+      const state = await getReconcileState(db, acct.id, "2026-06-30", {
+        assumeAllCleared: true,
+      });
 
-      // Expected aggregates:
-      // uncleared: -1000 (plain) + -3000 (child1) + -2000 (child2) = -6000 (count = 3)
-      // cleared: 10000 (plain) + -2500 (child1) + -1500 (child2) = 6000 (count = 3)
-      // reconciled: 5000 (plain) + -1000 (child1) + -1000 (child2) = 3000 (count = 3)
-      // workingBalance: cleared (6000) + reconciled (3000) = 9000
+      // App reconcile assumes all rows cleared:
+      // all rows: uncleared -6000 + cleared 6000 + reconciled 3000 = 3000
+      // cleared count folds in the 3 uncleared rows (3 cleared + 3 uncleared).
       expect(state).toMatchObject({
         accountId: acct.id,
         accountName: "Chequing",
-        workingBalance: 9000,
-        unclearedTotal: -6000,
-        unclearedCount: 3,
-        clearedCount: 3,
+        workingBalance: 3000,
+        unclearedTotal: 0,
+        unclearedCount: 0,
+        clearedCount: 6,
         reconciledCount: 3,
       });
 
-      // Reconciling with statement balance matching workingBalance (9000) should succeed with diff = 0 and no adjustment
+      // Reconciling with statement balance matching workingBalance (3000) should succeed with diff = 0 and no adjustment
       const recResult = await reconcileAccount(db, {
         accountId: acct.id,
-        statementBalance: 9000,
+        statementBalance: 3000,
         statementDate: "2026-06-30",
       });
       expect(recResult.adjustmentTransactionId).toBeNull();
       expect(recResult.finalDiff).toBe(0);
+
+      const afterState = await getReconcileState(db, acct.id, "2026-06-30", {
+        assumeAllCleared: true,
+      });
+      expect(afterState).toMatchObject({
+        workingBalance: 3000,
+        clearedCount: 0,
+        unclearedCount: 0,
+        reconciledCount: 9,
+      });
     });
 
     it("BUG-3.3: includes inbound transfers and inbound split children in destination account reconcile aggregates, flip, and unreconcile", async () => {
@@ -605,31 +644,30 @@ describe("reconcile queries", () => {
         (c) => c.transferAccountId === destAcct.id
       )!;
 
-      // Check destination account reconcile state before reconcile:
-      // clearedSum: +10000 (t1) + +3000 (splitChild) = 13000 (count: 2)
-      // unclearedTotal: +2500 (t2) (count: 1)
-      // reconciledSum: 0 (count: 0)
-      // workingBalance: cleared (13000) + reconciled (0) = 13000
-      const destStateBefore = await getReconcileState(db, destAcct.id, "2026-06-30");
+      // Check destination account reconcile state before reconcile (assume all cleared):
+      // t1 +10000, splitChild +3000, t2 uncleared +2500 => total 15500, 3 rows cleared.
+      const destStateBefore = await getReconcileState(db, destAcct.id, "2026-06-30", {
+        assumeAllCleared: true,
+      });
       expect(destStateBefore).toMatchObject({
         accountId: destAcct.id,
         accountName: "Savings",
-        workingBalance: 13000,
-        unclearedTotal: 2500,
-        unclearedCount: 1,
-        clearedCount: 2,
+        workingBalance: 15500,
+        unclearedTotal: 0,
+        unclearedCount: 0,
+        clearedCount: 3,
         reconciledCount: 0,
       });
 
-      // Reconcile destination account with statement balance matching workingBalance (13000)
+      // Reconcile destination account with statement balance matching workingBalance (15500)
       const reconcileResult = await reconcileAccount(db, {
         accountId: destAcct.id,
-        statementBalance: 13000,
+        statementBalance: 15500,
         statementDate: "2026-06-30",
       });
 
       expect(reconcileResult).toMatchObject({
-        reconciledCount: 2,
+        reconciledCount: 3,
         adjustmentTransactionId: null,
         finalDiff: 0,
       });
@@ -651,32 +689,32 @@ describe("reconcile queries", () => {
       expect(splitChildDb?.transferStatus).toBe("r");
       expect(splitChildDb?.transferReconciliationId).toBe(t1Db?.transferReconciliationId);
 
-      // Verify uncleared transfer t2 remains 'u'
+      // Uncleared inbound t2 is assumed cleared on the destination side, so
+      // its transferStatus flips to 'r' while the source-side status stays 'u'.
       const [t2Db] = await db
         .select()
         .from(schema.transactions)
         .where(eq(schema.transactions.id, t2.id));
       expect(t2Db?.status).toBe("u");
-      expect(t2Db?.transferStatus).toBe("u");
-      expect(t2Db?.transferReconciliationId).toBeNull();
+      expect(t2Db?.transferStatus).toBe("r");
+      expect(t2Db?.transferReconciliationId).toBeTruthy();
 
-      // State after reconcile:
-      // clearedSum: 0 (count: 0)
-      // reconciledSum: 13000 (count: 2)
-      // workingBalance: 13000
-      const destStateAfter = await getReconcileState(db, destAcct.id, "2026-06-30");
+      // State after reconcile: all 3 inbound rows reconciled, workingBalance 15500.
+      const destStateAfter = await getReconcileState(db, destAcct.id, "2026-06-30", {
+        assumeAllCleared: true,
+      });
       expect(destStateAfter).toMatchObject({
         accountId: destAcct.id,
-        workingBalance: 13000,
+        workingBalance: 15500,
         clearedCount: 0,
-        reconciledCount: 2,
-        unclearedTotal: 2500,
-        unclearedCount: 1,
+        reconciledCount: 3,
+        unclearedTotal: 0,
+        unclearedCount: 0,
       });
 
-      // Unreconcile destination account: should flip the 2 inbound rows back to 'c'
+      // Unreconcile destination account: should flip the 3 inbound rows back to 'c'
       const unrecResult = await unreconcileAccount(db, destAcct.id);
-      expect(unrecResult).toEqual({ flipped: 2, deletedAdjustmentId: null });
+      expect(unrecResult).toEqual({ flipped: 3, deletedAdjustmentId: null });
 
       const [t1DbRestored] = await db
         .select()
@@ -692,14 +730,16 @@ describe("reconcile queries", () => {
       expect(splitChildDbRestored?.transferStatus).toBe("c");
       expect(splitChildDbRestored?.transferReconciliationId).toBeNull();
 
-      const destStateUnrec = await getReconcileState(db, destAcct.id, "2026-06-30");
+      const destStateUnrec = await getReconcileState(db, destAcct.id, "2026-06-30", {
+        assumeAllCleared: true,
+      });
       expect(destStateUnrec).toMatchObject({
         accountId: destAcct.id,
-        workingBalance: 13000,
-        clearedCount: 2,
+        workingBalance: 15500,
+        clearedCount: 3,
         reconciledCount: 0,
-        unclearedTotal: 2500,
-        unclearedCount: 1,
+        unclearedTotal: 0,
+        unclearedCount: 0,
       });
     });
 
@@ -907,52 +947,58 @@ describe("reconcile queries", () => {
         .set({ status: "u" })
         .where(eq(schema.transactions.id, child2!.id));
 
-      // Check reconcile state: only child1 (-3000) is cleared. Parent (-5000) and child2 (-2000) are not counted in clearedCount.
-      const stateBefore = await getReconcileState(db, acct.id, "2026-06-30");
-      expect(stateBefore.clearedCount).toBe(1);
-      expect(stateBefore.workingBalance).toBe(-3000);
-      expect(stateBefore.unclearedCount).toBe(1);
-      expect(stateBefore.unclearedTotal).toBe(-2000);
+      // Assume-all-cleared reconcile treats both children as cleared: total -5000.
+      const stateBefore = await getReconcileState(db, acct.id, "2026-06-30", {
+        assumeAllCleared: true,
+      });
+      expect(stateBefore.clearedCount).toBe(2);
+      expect(stateBefore.workingBalance).toBe(-5000);
+      expect(stateBefore.unclearedCount).toBe(0);
+      expect(stateBefore.unclearedTotal).toBe(0);
 
-      // Reconcile against statement balance matching workingBalance (-3000)
+      // Reconcile against statement balance matching workingBalance (-5000)
       const recResult = await reconcileAccount(db, {
         accountId: acct.id,
-        statementBalance: -3000,
+        statementBalance: -5000,
         statementDate: "2026-06-30",
       });
 
-      // Reconciled count must be 1 (matching clearedCount), NOT 2 (which would happen if parent were flipped)
-      expect(recResult.reconciledCount).toBe(1);
+      // Both children flip; parent flips after children (not counted separately).
+      expect(recResult.reconciledCount).toBe(2);
       expect(recResult.finalDiff).toBe(0);
 
-      // Verify child1 was flipped to 'r'
+      // Verify both children flipped to 'r'
       const [child1Db] = await db.select().from(schema.transactions).where(eq(schema.transactions.id, child1!.id));
       expect(child1Db?.status).toBe("r");
       expect(child1Db?.reconciliationId).toBeTruthy();
 
-      // Verify child2 remains 'u'
       const [child2Db] = await db.select().from(schema.transactions).where(eq(schema.transactions.id, child2!.id));
-      expect(child2Db?.status).toBe("u");
-      expect(child2Db?.reconciliationId).toBeNull();
+      expect(child2Db?.status).toBe("r");
+      expect(child2Db?.reconciliationId).toBeTruthy();
 
-      // Verify split parent was NOT flipped to 'r' (remains 'c')
+      // Parent flips to 'r' too once every child is reconciled
       const [parentDb] = await db.select().from(schema.transactions).where(eq(schema.transactions.id, split.parent.id));
-      expect(parentDb?.status).toBe("c");
-      expect(parentDb?.reconciliationId).toBeNull();
+      expect(parentDb?.status).toBe("r");
+      expect(parentDb?.reconciliationId).toBeTruthy();
 
       // State after reconcile
-      const stateAfter = await getReconcileState(db, acct.id, "2026-06-30");
+      const stateAfter = await getReconcileState(db, acct.id, "2026-06-30", {
+        assumeAllCleared: true,
+      });
       expect(stateAfter.clearedCount).toBe(0);
-      expect(stateAfter.reconciledCount).toBe(1);
-      expect(stateAfter.workingBalance).toBe(-3000);
+      expect(stateAfter.reconciledCount).toBe(2);
+      expect(stateAfter.workingBalance).toBe(-5000);
 
-      // Unreconcile account: should flip exactly 1 child back to 'c'
+      // Unreconcile account: should flip the 2 children back to 'c' (and parent too)
       const unrecResult = await unreconcileAccount(db, acct.id);
-      expect(unrecResult.flipped).toBe(1);
+      expect(unrecResult.flipped).toBe(2);
 
       const [child1Restored] = await db.select().from(schema.transactions).where(eq(schema.transactions.id, child1!.id));
       expect(child1Restored?.status).toBe("c");
       expect(child1Restored?.reconciliationId).toBeNull();
+      const [parentRestored] = await db.select().from(schema.transactions).where(eq(schema.transactions.id, split.parent.id));
+      expect(parentRestored?.status).toBe("c");
+      expect(parentRestored?.reconciliationId).toBeNull();
     });
 
     it("BUG-26: reconciling an account with a fully cleared split flips both parent and children to 'r', and unreconciling restores them to 'c'", async () => {

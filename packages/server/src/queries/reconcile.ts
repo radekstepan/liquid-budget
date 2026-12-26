@@ -56,14 +56,18 @@ export type ReconcileResult = {
 /**
  * Compute the working balance and counts for a single account bounded
  * by the statement date. Used by the UI to render the Reconcile modal's
- * read-only summary.
+ * read-only summary. With `{ assumeAllCleared: true }` (the app flow) every
+ * row up to the statement date counts as cleared; the default keeps the
+ * legacy cleared+reconciled-only comparator for parity callers.
  */
 export async function getReconcileState(
   db: Database,
   accountId: number,
-  statementDate: string = todayISO()
+  statementDate: string = todayISO(),
+  options: { assumeAllCleared?: boolean } = {}
 ): Promise<ReconcileState> {
   assertValidISODate(statementDate, "statementDate");
+  const assumeAllCleared = options.assumeAllCleared === true;
   const [acct] = await db.select().from(accounts).where(eq(accounts.id, accountId));
   if (!acct) {
     throw new TransactionError(`Account ${accountId} not found`, 404);
@@ -97,20 +101,23 @@ export async function getReconcileState(
     );
 
   const unclearedTotal = Number(agg?.unclearedSum ?? 0);
+  const unclearedCount = Number(agg?.unclearedCount ?? 0);
   const clearedSum = Number(agg?.clearedSum ?? 0);
   const reconciledSum = Number(agg?.reconciledSum ?? 0);
-  // Statement comparator: cleared + reconciled ONLY, uncleared excluded.
-  // YNAB4 `clearedBalance` analog — see `computeReconcileState` in
-  // `@ynab/logic` (`packages/logic/src/reconcile.ts`) for the naming note.
-  const workingBalance = clearedSum + reconciledSum;
+  // App reconcile assumes all rows up to the statement date are cleared:
+  // uncleared amounts fold into the comparator/count. The legacy cleared-only
+  // comparator is kept for parity callers (options.assumeAllCleared !== true).
+  const workingBalance = assumeAllCleared
+    ? clearedSum + reconciledSum + unclearedTotal
+    : clearedSum + reconciledSum;
 
   return {
     accountId,
     accountName: acct.name,
     workingBalance,
-    unclearedTotal,
-    unclearedCount: Number(agg?.unclearedCount ?? 0),
-    clearedCount: Number(agg?.clearedCount ?? 0),
+    unclearedTotal: assumeAllCleared ? 0 : unclearedTotal,
+    unclearedCount: assumeAllCleared ? 0 : unclearedCount,
+    clearedCount: Number(agg?.clearedCount ?? 0) + (assumeAllCleared ? unclearedCount : 0),
     reconciledCount: Number(agg?.reconciledCount ?? 0),
     lastReconciledAt: acct.lastReconciledAt ?? null,
     lastReconciledBalance:
@@ -119,15 +126,17 @@ export async function getReconcileState(
 }
 
 /**
- * Reconcile an account against a bank statement. Steps:
+ * Reconcile an account against a bank statement. Reconcile assumes every
+ * transaction is cleared, so uncleared rows count toward the working balance
+ * and are reconciled along with cleared rows. Steps:
  *
- *   1. Compute the working balance (cleared + reconciled total up to statementDate).
+ *   1. Compute the working balance (all non-parent rows up to statementDate).
  *   2. Diff = workingBalance − statementBalance.
  *   3. If diff ≠ 0, validate adjustmentCategoryId.
  *   4. Create a record in `reconciliations` tracking round metadata.
  *   5. If diff ≠ 0, post a balancing transaction with `amount = -diff`, `status = 'r'`,
  *      `reconciliation_id = roundId`, and the user-chosen category.
- *   6. Flip every currently-`"c"` row in the account with date <= statementDate to `"r"`
+ *   6. Flip every `"c"` or `"u"` row in the account with date <= statementDate to `"r"`
  *      and stamp `reconciledAt` + `reconciliationId`.
  *   7. Stamp `lastReconciledAt` / `lastReconciledBalance` on the account.
  */
@@ -139,7 +148,9 @@ export async function reconcileAccount(
   const today = todayISO();
 
   return withTransaction(db, async () => {
-    const state = await getReconcileState(db, input.accountId, statementDate);
+    const state = await getReconcileState(db, input.accountId, statementDate, {
+      assumeAllCleared: true,
+    });
     const diff = state.workingBalance - input.statementBalance;
 
     if (
@@ -208,7 +219,8 @@ export async function reconcileAccount(
         .where(eq(reconciliations.id, rec!.id));
     }
 
-    // Flip Cleared source rows in the account dated on or before statementDate to Reconciled.
+    // Reconcile assumes all transactions are cleared: flip both Cleared and
+    // Uncleared source rows dated on or before statementDate to Reconciled.
     // Exclude split parents so only balance-contributing child transactions are counted and flipped.
     const flipSource = await db
       .update(transactions)
@@ -216,14 +228,15 @@ export async function reconcileAccount(
       .where(
         and(
           eq(transactions.accountId, input.accountId),
-          eq(transactions.status, "c"),
+          sql`${transactions.status} IN ('c', 'u')`,
           sql`${transactions.date} <= ${statementDate}`,
           sql`${transactions.id} NOT IN (SELECT parent_id FROM transactions WHERE parent_id IS NOT NULL)`
         )
       )
       .returning({ id: transactions.id });
 
-    // Flip Cleared destination (inbound transfer) rows in the account dated on or before statementDate to Reconciled.
+    // Flip Cleared or Uncleared destination (inbound transfer) rows in the
+    // account dated on or before statementDate to Reconciled.
     const flipDest = await db
       .update(transactions)
       .set({
@@ -236,8 +249,11 @@ export async function reconcileAccount(
         and(
           eq(transactions.transferAccountId, input.accountId),
           or(
-            eq(transactions.transferStatus, "c"),
-            and(sql`${transactions.transferStatus} IS NULL`, eq(transactions.status, "c"))
+            sql`${transactions.transferStatus} IN ('c', 'u')`,
+            and(
+              sql`${transactions.transferStatus} IS NULL`,
+              sql`${transactions.status} IN ('c', 'u')`
+            )
           ),
           sql`${transactions.date} <= ${statementDate}`,
           sql`${transactions.id} NOT IN (SELECT parent_id FROM transactions WHERE parent_id IS NOT NULL)`
@@ -252,7 +268,7 @@ export async function reconcileAccount(
       .where(
         and(
           eq(transactions.accountId, input.accountId),
-          eq(transactions.status, "c"),
+          sql`${transactions.status} IN ('c', 'u')`,
           sql`${transactions.date} <= ${statementDate}`,
           sql`${transactions.id} IN (SELECT parent_id FROM transactions WHERE parent_id IS NOT NULL)`,
           sql`${transactions.id} NOT IN (SELECT parent_id FROM transactions WHERE parent_id IS NOT NULL AND status != 'r')`

@@ -39,7 +39,8 @@ export function createReconcileApi(deps: BudgetApiDeps): Pick<BudgetAppApi, "get
         const state = computeReconcileState(
           { id: target.id, name: target.name },
           prevData.transactions,
-          statementDateEff
+          statementDateEff,
+          { assumeAllCleared: true }
         );
         diff = state.workingBalance - statementBalance;
         // The server rejects a non-zero diff without an adjustment
@@ -51,7 +52,8 @@ export function createReconcileApi(deps: BudgetApiDeps): Pick<BudgetAppApi, "get
           const probe = applyOptimisticReconcileFlips(
             prevData.transactions,
             accountId,
-            statementDateEff
+            statementDateEff,
+            { assumeAllCleared: true }
           );
           const changedIds = new Set<number>();
           for (let i = 0; i < probe.length; i++) {
@@ -97,7 +99,12 @@ export function createReconcileApi(deps: BudgetApiDeps): Pick<BudgetAppApi, "get
         if (!canPreview) return;
         setData((prev) => {
           if (!prev) return prev;
-          const flipped = applyOptimisticReconcileFlips(prev.transactions, accountId, statementDateEff);
+          const flipped = applyOptimisticReconcileFlips(
+            prev.transactions,
+            accountId,
+            statementDateEff,
+            { assumeAllCleared: true }
+          );
           const transactions = provisional ? [provisional, ...flipped] : flipped;
           const accounts = applyAccountDeltas(prev.accounts, previewDeltas).map((a) =>
             a.id === accountId

@@ -48,8 +48,9 @@ export type ReconcileResultPayload = {
  * Modal for entering the bank's statement balance and reconciling an
  * account. Mirrors YNAB4's behaviour:
  *
- *   - Shows the working balance (cleared + reconciled total) so the
- *     user knows what to expect before typing.
+ *   - Shows the working balance assuming every transaction is cleared
+ *     (current account balance up to the statement date), so the user
+ *     knows what to expect before typing.
  *   - Live "Difference" footer (green when 0, red otherwise).
  *   - When the difference is non-zero, a second panel lets the user
  *     pick a category and click "Create adjustment" — the diff is
@@ -90,7 +91,10 @@ export function ReconcileModal({
   const [submitting, setSubmitting] = useState(false);
 
   const computedState = useMemo(
-    () => computeReconcileState(account, transactions, statementDate),
+    () =>
+      computeReconcileState(account, transactions, statementDate, {
+        assumeAllCleared: true,
+      }),
     [account, transactions, statementDate]
   );
   const state = overrideState ?? computedState;
@@ -376,8 +380,8 @@ export function ReconcileModal({
       {state.lastReconciledAt && onUnreconcile && (
         <Notice tone="info" title="Already reconciled">
           This account was last reconciled on {state.lastReconciledAt}. Reconciling again
-          will lock <em>every currently-cleared</em> transaction — including any that have
-          been entered since. You can{" "}
+          will lock <em>every transaction</em> up to the statement date — including any
+          that have been entered since. You can{" "}
           <button
             type="button"
             className="underline cursor-pointer"

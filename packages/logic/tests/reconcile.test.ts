@@ -99,6 +99,25 @@ describe("computeReconcileState", () => {
     expect(state.reconciledCount).toBe(0);
   });
 
+  it("assumeAllCleared: treats uncleared rows as cleared for working balance and counts", () => {
+    const acct = makeAccount({ id: 1, name: "Chequing" });
+    const txns: Transaction[] = [
+      makeTx({ id: 1, accountId: 1, amount: "30000", status: "c", date: "2026-06-01" }),
+      makeTx({ id: 2, accountId: 1, amount: "20000", status: "r", date: "2026-06-02" }),
+      makeTx({ id: 3, accountId: 1, amount: "-5000", status: "u", date: "2026-06-03" }),
+      makeTx({ id: 4, accountId: 1, amount: "9999", status: "u", date: "2026-07-03" }), // future: excluded
+    ];
+
+    const state = computeReconcileState(acct, txns, "2026-06-30", {
+      assumeAllCleared: true,
+    });
+    expect(state.workingBalance).toBe(45000);
+    expect(state.clearedCount).toBe(2); // c row + assumed-cleared u row
+    expect(state.reconciledCount).toBe(1);
+    expect(state.unclearedTotal).toBe(0);
+    expect(state.unclearedCount).toBe(0);
+  });
+
   it("excludes split parent transactions to avoid double-counting child amounts", () => {
     const acct = makeAccount({ id: 1, name: "Chequing" });
     const txns: Transaction[] = [
@@ -363,6 +382,47 @@ describe("applyOptimisticReconcileFlips", () => {
     expect(next[2]).toBe(txns[2]);
     expect(next[3]).toBe(txns[3]);
     expect(next[4]).toBe(txns[4]);
+  });
+
+  it("assumeAllCleared: flips uncleared source rows, inbound legs, and split parents", () => {
+    const txns: Transaction[] = [
+      makeTx({ id: 1, accountId: 1, amount: "50000", status: "u", date: "2026-06-01" }),
+      makeTx({ id: 2, accountId: 1, amount: "20000", status: "u", date: "2026-07-05" }), // after statement date
+      makeTx({
+        id: 3,
+        accountId: 2,
+        transferAccountId: 1,
+        amount: "-10000",
+        status: "c",
+        transferStatus: "u",
+        date: "2026-06-01",
+      }),
+      makeTx({
+        id: 4,
+        accountId: 2,
+        transferAccountId: 1,
+        amount: "-20000",
+        status: "u",
+        transferStatus: null,
+        date: "2026-06-01",
+      }),
+      // Split with uncleared parent/children: all flip because all are assumed cleared
+      makeTx({ id: 20, accountId: 1, amount: "-4000", status: "u", date: "2026-06-03" }),
+      makeTx({ id: 21, accountId: 1, parentId: 20, amount: "-2500", status: "u", date: "2026-06-03" }),
+      makeTx({ id: 22, accountId: 1, parentId: 20, amount: "-1500", status: "u", date: "2026-06-03" }),
+    ];
+
+    const next = applyOptimisticReconcileFlips(txns, 1, "2026-06-30", {
+      assumeAllCleared: true,
+    });
+    const map = byId(next);
+    expect(map.get(1)!.status).toBe("r");
+    expect(map.get(2)!.status).toBe("u");
+    expect(map.get(3)).toEqual(expect.objectContaining({ status: "c", transferStatus: "r" }));
+    expect(map.get(4)).toEqual(expect.objectContaining({ status: "u", transferStatus: "r" }));
+    expect(map.get(20)!.status).toBe("r");
+    expect(map.get(21)!.status).toBe("r");
+    expect(map.get(22)!.status).toBe("r");
   });
 
   it("clears needsReview on flipped rows", () => {

@@ -2,18 +2,14 @@
  * Pure reconcile state calculations.
  *
  * Used by both client and server to compute an account's statement-comparator
- * balance, uncleared balance, and transaction status counts bounded by a
- * statement date.
+ * balance and transaction status counts bounded by a statement date.
  *
- * Naming note — YNAB4 collision: this module's `workingBalance` field is
- * the sum of Cleared + Reconciled rows ONLY (uncleared excluded). It is the
- * figure the user compares against their bank statement, i.e. the analog of
- * YNAB4's `clearedBalance` (`Account.as:810-814` comparator), NOT YNAB4's
- * `workingBalance` (cleared + uncleared projection). Our stored
- * `accounts.balance` — every non-parent row applied regardless of status
- * (see `applyBalance` in `server/src/queries/transactions.ts`) — is the
- * analog of YNAB4's `workingBalance`. Do NOT add uncleared rows to this
- * field and do NOT compare it against `accounts.balance`.
+ * The app reconcile flow assumes every transaction is cleared: it ignores the
+ * cleared/uncleared distinction and treats all rows up to the statement date
+ * as cleared (so the statement balance defaults to the account's current
+ * balance and uncleared rows are reconciled automatically). Pass
+ * `{ assumeAllCleared: true }` to opt in; the legacy YNAB4 cleared-only
+ * comparator remains the default for parity callers.
  */
 
 import { num, todayISO } from "./format.js";
@@ -32,16 +28,13 @@ export type ReconcileState = {
   accountId: number;
   accountName: string;
   /**
-   * Sum of every Cleared + Reconciled transaction in the account up to
-   * statement date. UNCLEARED ROWS ARE EXCLUDED. This is the figure the
-   * user compares against their bank statement — the YNAB4
-   * `clearedBalance` analog, despite the `workingBalance` name (kept for
-   * API/UI backwards compatibility; renaming would break the reconcile
-   * response contract, `ReconcileModal`, and stored
-   * `expectedWorkingBalance` round-trips).
+   * Statement comparator bound by statement date. With `assumeAllCleared`
+   * this is every non-parent row up to the statement date regardless of C/U
+   * status; with the legacy flag off it is Cleared + Reconciled only (YNAB4
+   * `clearedBalance` analog).
    */
   workingBalance: number;
-  /** Sum of every Uncleared transaction in the account up to statement date. */
+  /** Legacy uncleared sum; zero when reconcile assumes all rows cleared. */
   unclearedTotal: number;
   unclearedCount: number;
   clearedCount: number;
@@ -60,9 +53,10 @@ export type ReconcileState = {
  *      transfers / split transfer legs (`t.transferAccountId === account.id`).
  *   3. Invert the sign of inbound transfer amounts (`-amount`).
  *   4. Filter transactions up to `statementDate` (`t.date <= statementDate`).
- *   5. Derive `workingBalance = clearedSum + reconciledSum` (uncleared
- *      excluded — statement comparator, YNAB4 `clearedBalance` analog)
- *      and counts.
+ *   5. Derive `workingBalance` and counts. Pass
+ *      `{ assumeAllCleared: true }` to treat every row as cleared (the app
+ *      reconcile flow); the legacy cleared+reconciled-only comparator is the
+ *      default for parity callers.
  */
 export function computeReconcileState(
   account: Pick<Account, "id" | "name"> & {
@@ -70,8 +64,10 @@ export function computeReconcileState(
     lastReconciledBalance?: number | string | null;
   },
   transactions: Transaction[],
-  statementDate: string = todayISO()
+  statementDate: string = todayISO(),
+  options: { assumeAllCleared?: boolean } = {}
 ): ReconcileState {
+  const assumeAllCleared = options.assumeAllCleared === true;
   const accountId = account.id;
   const parentIds = new Set<number>();
   const parentMap = new Map<number, Transaction>();
@@ -122,10 +118,10 @@ export function computeReconcileState(
       ? (parent?.status ?? t.status)
       : (t.transferStatus ?? parent?.transferStatus ?? t.status ?? "c");
 
-    if (effStatus === "u") {
+    if (effStatus === "u" && !assumeAllCleared) {
       unclearedSum += delta;
       unclearedCount += 1;
-    } else if (effStatus === "c") {
+    } else if (effStatus === "c" || (effStatus === "u" && assumeAllCleared)) {
       clearedSum += delta;
       clearedCount += 1;
     } else if (effStatus === "r") {
@@ -161,12 +157,16 @@ export function computeReconcileState(
  * Optimistically flip an account's in-scope Cleared rows to Reconciled,
  * mirroring the server `reconcileAccount` flip predicates exactly:
  *
- *   1. Source rows (`t.accountId === accountId`, `status === "c"`,
- *      `date <= statementDate`, not a split parent) flip `status` to "r".
+ * With `{ assumeAllCleared: true }` (the app reconcile flow), both "c" and
+ * "u" rows in scope are flipped to reconciled:
+ *
+ *   1. Source rows (`t.accountId === accountId`, `status` is "c", plus "u"
+ *      when assuming all cleared; `date <= statementDate`, not a split
+ *      parent) flip `status` to "r".
  *   2. Inbound transfer legs (`t.transferAccountId === accountId`,
- *      `transferStatus === "c"` — or `transferStatus == null` with
- *      `status === "c"` — `date <= statementDate`, not a split parent)
- *      flip `transferStatus` to "r".
+ *      `transferStatus` is "c" or "u" — or null inheriting a source "c"/"u"
+ *      — `date <= statementDate`, not a split parent) flip `transferStatus`
+ *      to "r".
  *   3. Split parents on the account flip `status` to "r" only when every
  *      child is "r" after steps 1–2 (children win over the parent's own
  *      status, same as the server's post-flip parent sweep).
@@ -180,8 +180,10 @@ export function computeReconcileState(
 export function applyOptimisticReconcileFlips(
   transactions: Transaction[],
   accountId: number,
-  statementDate: string
+  statementDate: string,
+  options: { assumeAllCleared?: boolean } = {}
 ): Transaction[] {
+  const assumeAllCleared = options.assumeAllCleared === true;
   const parentIds = new Set<number>();
   for (const t of transactions) {
     if (t.parentId != null) {
@@ -196,12 +198,19 @@ export function applyOptimisticReconcileFlips(
     if (t.date > statementDate) {
       return t;
     }
-    if (t.accountId === accountId && t.status === "c") {
+    if (
+      t.accountId === accountId &&
+      (t.status === "c" || (assumeAllCleared && t.status === "u"))
+    ) {
       return { ...t, status: "r" as const, needsReview: false };
     }
     if (
       t.transferAccountId === accountId &&
-      (t.transferStatus === "c" || (t.transferStatus == null && t.status === "c"))
+      (t.transferStatus === "c" ||
+        (assumeAllCleared &&
+          (t.transferStatus === "u" ||
+            (t.transferStatus == null && t.status === "u"))) ||
+        (t.transferStatus == null && t.status === "c"))
     ) {
       return { ...t, transferStatus: "r" as const, needsReview: false };
     }
@@ -225,7 +234,11 @@ export function applyOptimisticReconcileFlips(
     if (!parentIds.has(t.id)) {
       return t;
     }
-    if (t.accountId !== accountId || t.status !== "c" || t.date > statementDate) {
+    if (
+      t.accountId !== accountId ||
+      (t.status !== "c" && !(assumeAllCleared && t.status === "u")) ||
+      t.date > statementDate
+    ) {
       return t;
     }
     const children = childrenByParent.get(t.id) ?? [];
