@@ -806,12 +806,51 @@ export type SearchListProps = {
   "aria-label"?: string;
 };
 
+const SEARCH_WORD_CHAR = /[\p{L}\p{N}]/u;
+
+function isSearchBoundary(ch: string | undefined): boolean {
+  return ch === undefined || !SEARCH_WORD_CHAR.test(ch);
+}
+
+/**
+ * Rank a candidate label against a lowercase query. Lower ranks are closer
+ * matches: exact label → label prefix → standalone word → word prefix →
+ * arbitrary substring. Returns `null` when the label doesn't match at all.
+ * The index is the earliest occurrence in the best tier, used to prefer
+ * matches that start earlier in the label.
+ */
+function rankSearchMatch(label: string, query: string): { rank: number; index: number } | null {
+  const lower = label.toLowerCase();
+  const first = lower.indexOf(query);
+  if (first === -1) return null;
+  if (lower === query) return { rank: 0, index: 0 };
+  if (first === 0) return { rank: 1, index: 0 };
+
+  let wordExact: number | null = null;
+  let wordPrefix: number | null = null;
+  let pos = first;
+  while (pos !== -1) {
+    if (isSearchBoundary(lower[pos - 1])) {
+      if (isSearchBoundary(lower[pos + query.length])) {
+        if (wordExact === null) wordExact = pos;
+      } else if (wordPrefix === null) {
+        wordPrefix = pos;
+      }
+    }
+    pos = lower.indexOf(query, pos + 1);
+  }
+  if (wordExact !== null) return { rank: 2, index: wordExact };
+  if (wordPrefix !== null) return { rank: 3, index: wordPrefix };
+  return { rank: 4, index: first };
+}
+
 /**
  * A searchable combobox: a text input that opens a dropdown of existing
- * options filtered by substring as the user types. Backed by the same
- * portaled dropdown + keyboard navigation as `Select`. Used for payees,
- * where free-typing a brand-new name is allowed (`allowCreate`), and for
- * any field that needs "type to filter" over a long list.
+ * options filtered by substring as the user types, with exact and
+ * word/prefix matches ranked ahead of arbitrary substring matches. Backed
+ * by the same portaled dropdown + keyboard navigation as `Select`. Used for
+ * payees, where free-typing a brand-new name is allowed (`allowCreate`), and
+ * for any field that needs "type to filter" over a long list.
  */
 export const SearchList: React.FC<SearchListProps> = ({
   value,
@@ -845,7 +884,13 @@ export const SearchList: React.FC<SearchListProps> = ({
 
   const filtered = useMemo(() => {
     if (!qLower) return options;
-    return options.filter((o) => o.label.toLowerCase().includes(qLower));
+    const matches: { option: SearchListOption; rank: number; index: number; order: number }[] = [];
+    options.forEach((option, order) => {
+      const match = rankSearchMatch(option.label, qLower);
+      if (match) matches.push({ option, rank: match.rank, index: match.index, order });
+    });
+    matches.sort((a, b) => a.rank - b.rank || a.index - b.index || a.order - b.order);
+    return matches.map((match) => match.option);
   }, [options, qLower]);
 
   const hasExactMatch =

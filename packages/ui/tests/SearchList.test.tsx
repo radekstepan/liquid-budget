@@ -58,6 +58,41 @@ describe("SearchList", () => {
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Costco"]);
   });
 
+  it("ranks exact and closer matches ahead of mid-word substring matches", () => {
+    const options: SearchListOption[] = [
+      { value: "Castro's Cigar Store", label: "Castro's Cigar Store" },
+      { value: "Figaros Garden", label: "Figaros Garden" },
+      { value: "IGA", label: "IGA" },
+      { value: "IGA Express", label: "IGA Express" },
+      { value: "Market IGA Plus", label: "Market IGA Plus" },
+      { value: "Super IGA", label: "Super IGA" },
+    ];
+    render(<Harness options={options} placeholder="Search" />);
+    const input = openField();
+    fireEvent.change(input, { target: { value: "iga" } });
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "IGA",
+      "IGA Express",
+      "Super IGA",
+      "Market IGA Plus",
+      "Figaros Garden",
+      "Castro's Cigar Store",
+    ]);
+  });
+
+  it("keeps the full option order when the query is cleared", () => {
+    render(<Harness options={payees} placeholder="Search" />);
+    const input = openField();
+    fireEvent.change(input, { target: { value: "iga" } });
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["IGA"]);
+    fireEvent.change(input, { target: { value: "" } });
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "Whole Foods",
+      "IGA",
+      "Costco",
+    ]);
+  });
+
   it("commits the picked option label on click and closes the dropdown", () => {
     const onChange = vi.fn();
     render(<Harness options={payees} onChange={onChange} placeholder="Search" />);
