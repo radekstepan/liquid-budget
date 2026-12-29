@@ -162,4 +162,39 @@ describe("SearchList", () => {
     expect(screen.getByText("Fun")).toBeInTheDocument();
     expect(screen.getAllByRole("option")).toHaveLength(3);
   });
+
+  it("highlights the matched query substring in option labels", () => {
+    render(<Harness options={payees} placeholder="Search" />);
+    const input = openField();
+    fireEvent.change(input, { target: { value: "cost" } });
+    const option = screen.getByRole("option", { name: "Costco" });
+    const mark = option.querySelector(".y-dropdown-match");
+    expect(mark).toBeInTheDocument();
+    expect(mark).toHaveTextContent("Cost");
+    // The full label text is unchanged for assistive tech.
+    expect(option).toHaveTextContent("Costco");
+  });
+
+  it("renders plain labels with no highlight when the query is empty", () => {
+    render(<Harness options={payees} placeholder="Search" />);
+    openField();
+    expect(screen.getAllByRole("option")).toHaveLength(3);
+    expect(document.querySelector(".y-dropdown-match")).not.toBeInTheDocument();
+  });
+
+  it("sizes the dropdown to its content, never narrower than the field", () => {
+    render(<Harness options={payees} placeholder="Search" />);
+    openField();
+    const list = screen.getByRole("listbox");
+    expect(list.style.width).toBe("max-content");
+    expect(list.style.minWidth).not.toBe("");
+  });
+
+  it("shows a plus icon on the Create row", () => {
+    render(<Harness options={payees} allowCreate placeholder="Search" />);
+    const input = openField();
+    fireEvent.change(input, { target: { value: "Uber" } });
+    const create = screen.getByRole("option", { name: /create “uber”/i });
+    expect(create.querySelector("svg")).toBeInTheDocument();
+  });
 });

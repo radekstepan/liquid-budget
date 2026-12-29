@@ -1216,6 +1216,11 @@ body::after {
 .y-input::placeholder {
   color: #a9afb3;
 }
+/* Resting < hover: the same border lift .y-search gets, so plain text
+   fields don't feel dead next to it. Focus keeps its blue border. */
+.y-input:hover:not(:disabled):not(:focus) {
+  border-color: #7e858a;
+}
 .y-input:focus,
 .y-select:focus {
   border-color: var(--y-blue);
@@ -1308,12 +1313,42 @@ body::after {
 .y-dropdown {
   background: linear-gradient(#fbfbfa, #f0f0ed);
   border: 1px solid #b3b3ae;
-  border-radius: 4px;
+  border-radius: 3px;
   box-shadow: 0 1px 0 rgba(255, 255, 255, 0.8) inset, 0 6px 18px rgba(0, 0, 0, 0.22);
   padding: 1px 3px;
   max-height: 280px;
   overflow-y: auto;
+  /* Rows size the list (width: max-content), so x never scrolls; the
+     stable gutter keeps a vertical scrollbar from covering row ends. */
+  overflow-x: clip;
+  scrollbar-gutter: stable;
   font-family: var(--y-font);
+  animation: y-dropdown-in 90ms ease-out;
+}
+@keyframes y-dropdown-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes y-dropdown-in-above {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .y-dropdown {
+    animation: none;
+  }
 }
 .y-dropdown-item {
   display: flex;
@@ -1354,6 +1389,17 @@ body::after {
 .y-dropdown-item-label {
   flex: 1;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Matched-query highlight inside option labels. The 1px padding/margin
+   pair paints a pill around the match without shifting the text. */
+.y-dropdown-match {
+  font-weight: 700;
+  background: color-mix(in srgb, var(--y-blue) 22%, transparent);
+  border-radius: 2px;
+  padding: 0 1px;
+  margin: 0 -1px;
 }
 .y-dropdown-group {
   display: block;
@@ -1365,10 +1411,18 @@ body::after {
   color: var(--y-ink-faint);
   white-space: nowrap;
   user-select: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Headings after the first get a hairline divider from the previous group. */
+.y-dropdown-group:not(:first-child) {
+  border-top: 1px solid #d5d5d0;
+  margin-top: 5px;
 }
 .y-dropdown-create {
   font-style: italic;
   color: var(--y-blue-dark);
+  gap: 6px;
 }
 /* Searchable selects render their search input in the field position
    (instead of inside the dropdown popover), so it looks like the SearchList
@@ -1386,27 +1440,42 @@ body::after {
   text-align: left;
   cursor: text;
 }
-/* Searchlist: when the dropdown is open the input and list sit flush. The
-   input's facing edge loses its border and rounding, and the dropdown's
-   facing corners are squared, so the dropdown's 1px border reads as a
-   hairline divider between the field and the list. */
-.y-searchlist[data-open="true"][data-above="false"] .y-input {
-  border-bottom: 0;
+/* Searchlist + searchable select: when the dropdown is open the input
+   and list sit flush. Only the facing corners are squared — the input
+   keeps its border because the dropdown overlaps it by 1px and covers
+   it; removing the border would shrink the field by 1px and shift the
+   surrounding layout every time the dropdown opens/closes. */
+.y-searchlist[data-open="true"]:not([data-above="true"]) .y-input,
+.y-select-wrap--searchable[data-open="true"]:not([data-above="true"]) .y-select-search {
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
 }
-.y-searchlist[data-open="true"][data-above="true"] .y-input {
-  border-top: 0;
+.y-searchlist[data-open="true"][data-above="true"] .y-input,
+.y-select-wrap--searchable[data-open="true"][data-above="true"] .y-select-search {
   border-top-left-radius: 0;
   border-top-right-radius: 0;
 }
+/* While open, the field reads as one control with the list: the input
+   keeps its blue border but drops the outer glow, whose facing edge
+   would hide under the attached dropdown. */
+.y-searchlist[data-open="true"] .y-input:focus,
+.y-select-wrap--searchable[data-open="true"] .y-select-search:focus {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.13) inset;
+}
+/* Attached dropdowns take the focused-input blue border so the seam
+   reads continuous. Below: no inset top highlight (it would land on the
+   seam). Above: the list slides in from the other direction. */
 .y-dropdown--below {
+  border-color: var(--y-blue);
   border-top-left-radius: 0;
   border-top-right-radius: 0;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
 }
 .y-dropdown--above {
+  border-color: var(--y-blue);
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
+  animation-name: y-dropdown-in-above;
 }
 /* Inline (in-flow) lists: same dropdown surface, but no popover drop
    shadow — the surrounding modal already casts one. Keeps the inset top

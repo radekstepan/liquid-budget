@@ -330,6 +330,25 @@ function optionsToItems(options?: SelectOption[]): DropdownItem[] {
   });
 }
 
+/* -------------------------------------------------- Dropdown match highlight
+ * Wraps the first case-insensitive occurrence of `query` in `label` so an
+ * open dropdown shows what each option matched on. Returns the plain label
+ * when the query is empty or doesn't occur, so unfiltered lists (and
+ * non-searchable selects, whose query is always empty) render unchanged. */
+function highlightMatch(label: string, query: string): React.ReactNode {
+  const q = query.trim();
+  if (!q) return label;
+  const idx = label.toLowerCase().indexOf(q.toLowerCase());
+  if (idx === -1) return label;
+  return (
+    <>
+      {label.slice(0, idx)}
+      <span className="y-dropdown-match">{label.slice(idx, idx + q.length)}</span>
+      {label.slice(idx + q.length)}
+    </>
+  );
+}
+
 export type SelectProps = Omit<
   React.HTMLAttributes<HTMLDivElement>,
   "onChange" | "defaultValue"
@@ -664,6 +683,7 @@ export const Select: React.FC<SelectProps> = ({
     <div
       className={cx("y-select-wrap", searchable && "y-select-wrap--searchable", className)}
       data-open={open ? "true" : undefined}
+      data-above={pos.placeAbove ? "true" : undefined}
       {...rest}
     >
       {searchable && open ? (
@@ -709,7 +729,10 @@ export const Select: React.FC<SelectProps> = ({
             role="listbox"
             tabIndex={-1}
             onKeyDown={onKeyDownList}
-            className="y-dropdown"
+            className={cx(
+              "y-dropdown",
+              searchable && (pos.placeAbove ? "y-dropdown--above" : "y-dropdown--below")
+            )}
             style={{
               position: "fixed",
               left: pos.left,
@@ -717,7 +740,11 @@ export const Select: React.FC<SelectProps> = ({
               bottom: pos.placeAbove
                 ? window.innerHeight - pos.top
                 : undefined,
-              width: pos.width,
+              // Size to the longest row, never narrower than the field, and
+              // never past the viewport edge (capped rows ellipsis).
+              width: "max-content",
+              minWidth: pos.width,
+              maxWidth: Math.max(pos.width, window.innerWidth - pos.left - 8),
               zIndex: 60,
             }}
           >
@@ -753,6 +780,10 @@ export const Select: React.FC<SelectProps> = ({
                       type="button"
                       role="option"
                       aria-selected={isSel}
+                      // Explicit name: the visible label may be split by the
+                      // match-highlight span, which name computation would
+                      // otherwise join with spaces ("IG A" for "IGA").
+                      aria-label={it.label}
                       data-value={it.value}
                       disabled={it.disabled}
                       onMouseEnter={() => setActiveIdx(i)}
@@ -764,7 +795,7 @@ export const Select: React.FC<SelectProps> = ({
                         it.disabled && "is-disabled"
                       )}
                     >
-                      <span className="y-dropdown-item-label">{it.label}</span>
+                      <span className="y-dropdown-item-label">{highlightMatch(it.label, query)}</span>
                     </button>
                   </React.Fragment>
                 );
@@ -1055,7 +1086,11 @@ export const SearchList: React.FC<SearchListProps> = ({
               left: pos.left,
               top: pos.placeAbove ? undefined : pos.top,
               bottom: pos.placeAbove ? window.innerHeight - pos.top : undefined,
-              width: pos.width,
+              // Size to the longest row, never narrower than the field, and
+              // never past the viewport edge (capped rows ellipsis).
+              width: "max-content",
+              minWidth: pos.width,
+              maxWidth: Math.max(pos.width, window.innerWidth - pos.left - 8),
               zIndex: 60,
             }}
           >
@@ -1084,6 +1119,7 @@ export const SearchList: React.FC<SearchListProps> = ({
                       activeIdx === 0 && "is-active"
                     )}
                   >
+                    <Icon name="plus" size={11} />
                     <span className="y-dropdown-item-label">Create “{q}”</span>
                   </button>
                 )}
@@ -1106,6 +1142,9 @@ export const SearchList: React.FC<SearchListProps> = ({
                         type="button"
                         role="option"
                         aria-selected={false}
+                        // Explicit name: the visible label may be split by the
+                        // match-highlight span (see Select above).
+                        aria-label={it.label}
                         onMouseEnter={() => setActiveIdx(rowIdx)}
                         onMouseDown={(e) => {
                           e.preventDefault();
@@ -1113,7 +1152,7 @@ export const SearchList: React.FC<SearchListProps> = ({
                         onClick={() => commitRow(rowIdx)}
                         className={cx("y-dropdown-item", isActive && "is-active")}
                       >
-                        <span className="y-dropdown-item-label">{it.label}</span>
+                        <span className="y-dropdown-item-label">{highlightMatch(it.label, q)}</span>
                       </button>
                     </React.Fragment>
                   );

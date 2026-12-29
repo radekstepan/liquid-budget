@@ -61,6 +61,23 @@ describe("Dropdown (Select)", () => {
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 
+  it("sizes the dropdown to its content, never narrower than the trigger", () => {
+    renderSelect({
+      value: "a",
+      onChange: () => {},
+      children: (
+        <>
+          <option value="a">Apple</option>
+          <option value="b">Banana</option>
+        </>
+      ),
+    });
+    fireEvent.click(screen.getByRole("button", { name: /apple/i }));
+    const list = screen.getByRole("listbox");
+    expect(list.style.width).toBe("max-content");
+    expect(list.style.minWidth).not.toBe("");
+  });
+
   it("closes on Escape", () => {
     renderSelect({
       value: "a",
@@ -186,6 +203,17 @@ describe("Dropdown (Select)", () => {
 
       fireEvent.change(input, { target: { value: "CASH" } });
       expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Cash"]);
+    });
+
+    it("highlights the matched query substring in option labels", () => {
+      renderSearchable();
+      const input = openSearchableControl();
+      fireEvent.change(input, { target: { value: "cre" } });
+      const option = screen.getByRole("option", { name: "Credit Card" });
+      const mark = option.querySelector(".y-dropdown-match");
+      expect(mark).toBeInTheDocument();
+      expect(mark).toHaveTextContent("Cre");
+      expect(option).toHaveTextContent("Credit Card");
     });
 
     it("shows a 'No matches' placeholder when nothing matches", () => {
