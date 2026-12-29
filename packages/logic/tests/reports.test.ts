@@ -548,6 +548,29 @@ describe("computeSpendingTrends", () => {
     expect(result.constituents).toHaveLength(1);
   });
 
+  it("omits zero-spend constituents for the selected period but keeps net-negative ones", () => {
+    const data = makeSpendingData();
+    // Fuel nets exactly to zero in April: 5000 spend + 5000 refund.
+    data.transactions.push(
+      { id: 998, accountId: 1, categoryId: 11, date: "2026-04-20", payee: "Rebate", memo: "", amount: "5000", status: "c" },
+      // Rent nets negative in April: 100000 spend, 150000 refund.
+      { id: 999, accountId: 1, categoryId: 20, date: "2026-04-21", payee: "Rebate", memo: "", amount: "150000", status: "c" },
+    );
+
+    // Group drill: Fuel (net zero) is gone, Groceries stays.
+    const everyday = computeSpendingTrends(data, "2026-04", "2026-04", { drillGroupId: 1 });
+    expect(everyday.constituents.map((c) => c.name)).toEqual(["Groceries"]);
+
+    // Internet has no April rows (gone); net-negative Rent stays with its total.
+    const bills = computeSpendingTrends(data, "2026-04", "2026-04", { drillGroupId: 2 });
+    expect(bills.constituents.map((c) => c.name)).toEqual(["Rent"]);
+    expect(bills.constituents[0]?.total).toBe(-50000);
+
+    // A period with no spending at all lists no groups either.
+    const empty = computeSpendingTrends(data, "2025-01", "2025-01");
+    expect(empty.constituents).toEqual([]);
+  });
+
   it("respects activeCategoryIds filter", () => {
     const data = makeSpendingData();
     // Only Groceries (10) and Rent (20) are active

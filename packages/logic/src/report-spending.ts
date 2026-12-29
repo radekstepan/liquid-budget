@@ -436,7 +436,9 @@ export function buildSpendingMonthPoints(
 
 /**
  * Finalize the constituent accumulators into spend-descending constituents
- * with per-month averages and share-of-total.
+ * with per-month averages and share-of-total. Zero-total constituents are
+ * dropped — a category (or group) with no net spending in the range gets no
+ * table row — while net-negative ones stay (they still show a real total).
  */
 export function finalizeSpendingConstituents(
   constituentsMap: SpendingConstituentAccum,
@@ -444,6 +446,7 @@ export function finalizeSpendingConstituents(
   overallTotal: number
 ): SpendingTrendsConstituent[] {
   return Array.from(constituentsMap.values())
+    .filter((c) => c.total !== 0)
     .map((c) => ({
       id: c.id,
       name: c.name,
