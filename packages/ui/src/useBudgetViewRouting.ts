@@ -39,6 +39,7 @@ export type BudgetViewRouting = {
   handleSelectTransactionFromReport: (t: Transaction) => void;
   handleGoToTransfer: (targetAccountId: number, targetTxnId: number) => void;
   handleClearRegisterFilter: () => void;
+  handleClearFocusTransaction: () => void;
   handleGlobalSearchJump: (jump: GlobalSearchJump) => void;
   handleViewRuleMatches: (rule: RenameRule) => void;
 };
@@ -162,6 +163,14 @@ export function useBudgetViewRouting({
     setRegisterFilter(null);
   }, []);
 
+  // Focus jumps are one-shot: dropping the signal once the register has
+  // applied it so a handled jump can't re-select its row when the
+  // register remounts after a view switch (same resurrection class as
+  // the register filter above).
+  const handleClearFocusTransaction = useCallback(() => {
+    setFocusTransaction(null);
+  }, []);
+
   // Global search jumps always land in the register: a transaction focuses
   // its row, while a payee/category/text/query selection filters the register.
   const handleGlobalSearchJump = useCallback(
@@ -224,6 +233,7 @@ export function useBudgetViewRouting({
     handleSelectTransactionFromReport,
     handleGoToTransfer,
     handleClearRegisterFilter,
+    handleClearFocusTransaction,
     handleGlobalSearchJump,
     handleViewRuleMatches,
   };

@@ -434,6 +434,10 @@ export function useRegisterData({
     topLevelVisibleRows.length > 0 && topLevelVisibleRows.every((r) => selectedIds.has(r.id));
 
   const toggleSelectAll = () => {
+    // Deselecting everything also drops single-select: the highlight
+    // covers both, so leaving it set would keep the active row
+    // highlighted with its checkbox off.
+    if (allVisibleSelected) setSelectedId(null);
     setSelectedIds((prev) => {
       const allSelected = topLevelVisibleRows.length > 0 && topLevelVisibleRows.every((r) => prev.has(r.id));
       if (allSelected) {
@@ -450,6 +454,9 @@ export function useRegisterData({
     e.stopPropagation();
     const txn = data.transactions.find((t) => t.id === id);
     if (txn && !isSelectableTxn(txn)) return;
+    // Unchecking the active row also clears single-select (same
+    // highlight rule as deselect-all above).
+    if (selectedId === id && selectedIds.has(id)) setSelectedId(null);
     setSelectedIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) {

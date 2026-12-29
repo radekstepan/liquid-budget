@@ -15,6 +15,7 @@ export function useRegisterKeyboard({
   onCycleStatus,
   onDelete,
   onClearFilter,
+  onClearFocusTransaction,
   state,
   filtered,
   isSelectableTxn,
@@ -33,6 +34,7 @@ export function useRegisterKeyboard({
   onCycleStatus: (id: number) => void;
   onDelete: (id: number) => void;
   onClearFilter?: () => void;
+  onClearFocusTransaction?: () => void;
   state: RegisterState;
   filtered: Txn[];
   isSelectableTxn: (r: {
@@ -123,6 +125,11 @@ export function useRegisterKeyboard({
     const targetIndex = filtered.findIndex((r) => r.id === selectId);
     if (targetIndex !== -1) {
       lastHandledNonce.current = focusTransaction.nonce;
+      // One-shot: drop the owner-level signal so a later remount
+      // (fresh nonce guard) can't re-apply this jump. Only consumed
+      // once the target is actually visible, preserving the retry
+      // while a stale applied filter still hides it.
+      onClearFocusTransaction?.();
       const effH = containerHeight > 0 ? containerHeight : 500;
       const targetScroll = Math.max(0, targetIndex * ROW_HEIGHT - Math.floor(effH / 2));
       if (containerRef.current) {
@@ -130,7 +137,7 @@ export function useRegisterKeyboard({
       }
       setScrollTop(targetScroll);
     }
-  }, [focusTransaction, filtered, containerHeight, data.transactions, onClearFilter, accountFilter]);
+  }, [focusTransaction, filtered, containerHeight, data.transactions, onClearFilter, onClearFocusTransaction, accountFilter]);
 
   // Handle register filtering from global search. The applied query becomes
   // the single source of truth, shown as chips in the toolbar.

@@ -58,6 +58,7 @@ export const TransactionsView = memo(function TransactionsView({
   onBulkDeleteRecurring,
   onEditFilter,
   onClearFilter,
+  onClearFocusTransaction,
   editingTransactionId,
   editingRecurringId,
 }: {
@@ -113,6 +114,9 @@ export const TransactionsView = memo(function TransactionsView({
   /** Notify the owner that the applied filter was cleared so stale external
       filters can't re-apply on remount (e.g. after navigating away and back). */
   onClearFilter?: () => void;
+  /** Notify the owner that a focus jump was applied so the one-shot signal
+      is dropped and can't re-select its row on remount. */
+  onClearFocusTransaction?: () => void;
 }) {
   const state = useRegisterState({
     data,
@@ -136,6 +140,7 @@ export const TransactionsView = memo(function TransactionsView({
     onCycleStatus,
     onDelete,
     onClearFilter,
+    onClearFocusTransaction,
     state,
     filtered: registerData.filtered,
     isSelectableTxn: registerData.isSelectableTxn,

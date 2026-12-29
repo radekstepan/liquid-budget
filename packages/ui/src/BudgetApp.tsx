@@ -360,6 +360,7 @@ export function BudgetApp({
     handleSelectTransactionFromReport,
     handleGoToTransfer,
     handleClearRegisterFilter,
+    handleClearFocusTransaction,
     handleGlobalSearchJump,
     handleViewRuleMatches,
   } = useBudgetViewRouting({
@@ -635,6 +636,7 @@ export function BudgetApp({
                   setSearchOpen(true);
                 }}
                 onClearFilter={handleClearRegisterFilter}
+                onClearFocusTransaction={handleClearFocusTransaction}
                 onGoToTransfer={handleGoToTransfer}
                 onAdd={() => setModal({ kind: "addTransaction", mode: "single" })}
                 onAddTransfer={() => setModal({ kind: "addTransaction", mode: "transfer" })}
