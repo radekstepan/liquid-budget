@@ -9,11 +9,10 @@
 //     (AccountModal.tsx:997-1002 → AccountModal maps the `kind`
 //     to the `groupLabel` server-side, Sidebar.tsx:99-118 renders
 //     per-group accordions)
-//   - adding an Off-Budget account and asserting it lands under
-//     "Retirement" (the off-budget kind maps to "Retirement" per
-//     AccountModal.tsx:970 — Investments accounts seeded under
-//     "Investments" come from the fixture, not the UI; the test
-//     exercises the create flow only)
+//   - adding an Off-Budget account via the Tracking toggle and
+//     asserting it lands under "Investments" (AccountModal
+//     defaults a new tracking account to the first existing
+//     off-budget sidebar group, which the seed provides)
 //   - the Net Worth panel breakdown reflects the new accounts
 //     (Sidebar.tsx:200-241)
 //   - renaming an account via the edit pencil
@@ -73,7 +72,7 @@ test("adds a Credit Card account under the Credit Cards group", async ({ page })
   expect(rowBox!.y).toBeGreaterThan(headerBox!.y);
 });
 
-test("adds an Off-Budget account under the Retirement group", async ({ page }) => {
+test("adds an Off-Budget account under the Investments group", async ({ page }) => {
   const stamp = Date.now();
   const name = `PW Off ${stamp}`;
 
@@ -82,8 +81,9 @@ test("adds an Off-Budget account under the Retirement group", async ({ page }) =
   await expect(modal.locator(".y-modal-head")).toHaveText("Add Account");
 
   await modal.locator("input").first().fill(name);
-  await modal.locator(".y-select-trigger").first().click();
-  await page.locator('.y-dropdown [data-value="offbudget"]').click();
+  // Flip Budget Status to Tracking via the radio's label text
+  // (the input itself is sr-only).
+  await modal.getByText("Tracking", { exact: true }).click();
   await modal.locator('input[inputmode="decimal"]').first().fill("1234.56");
   await modal
     .locator(".y-modal-foot")
@@ -91,24 +91,20 @@ test("adds an Off-Budget account under the Retirement group", async ({ page }) =
     .click();
   await expect(modal).toBeHidden();
 
-  // The "Retirement" group is collapsed by default
-  // (Sidebar.tsx:50-52), so the new row is hidden until the
-  // group is expanded. Click the header to expand.
-  const retirementHeader = page
+  // A new tracking account defaults to the first existing
+  // off-budget sidebar group ("Investments" in the seed), which
+  // is expanded by default, so the new row is visible at once.
+  const investmentsHeader = page
     .locator("button.y-side-head")
-    .filter({ hasText: "Retirement" })
+    .filter({ hasText: "Investments" })
     .first();
-  await expect(retirementHeader).toBeVisible();
-  await retirementHeader.click();
+  await expect(investmentsHeader).toBeVisible();
 
   // The new account row is in the sidebar.
   const row = page.getByRole("button", { name: new RegExp(`^${name} `) });
   await expect(row).toBeVisible();
 
-  // AccountModal.tsx:970 maps the offbudget kind to the
-  // "Retirement" groupLabel, so the new account renders under
-  // the "Retirement" group header.
-  const headerBox = await retirementHeader.boundingBox();
+  const headerBox = await investmentsHeader.boundingBox();
   const rowBox = await row.boundingBox();
   expect(headerBox, "header should be visible").toBeTruthy();
   expect(rowBox, "row should be visible").toBeTruthy();

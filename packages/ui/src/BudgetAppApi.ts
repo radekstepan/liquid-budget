@@ -62,6 +62,7 @@ export type BudgetAppApi = {
     patch: {
       name?: string;
       kind?: AccountKind;
+      groupLabel?: string;
       onBudget?: boolean;
       archived?: boolean;
       notes?: string;

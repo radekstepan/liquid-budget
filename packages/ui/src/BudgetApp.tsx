@@ -950,6 +950,7 @@ export function BudgetApp({
         )}
         {modal.kind === "account" && (
           <AccountModal
+            accounts={data.accounts}
             onClose={() => setModal({ kind: "none" })}
             onSave={async (v) => {
               await api.addAccount(v);
@@ -960,14 +961,18 @@ export function BudgetApp({
         {modal.kind === "editAccount" && editingAccount && (
           <AccountModal
             initial={editingAccount}
+            accounts={data.accounts}
             transactionCount={
-              data.transactions.filter((t) => t.accountId === editingAccount.id).length
+              data.transactions.filter(
+                (t) => t.accountId === editingAccount.id || t.transferAccountId === editingAccount.id
+              ).length
             }
             onClose={() => setModal({ kind: "none" })}
             onSave={async (v) => {
               await api.updateAccount(editingAccount.id, {
                 name: v.name,
                 kind: v.kind,
+                groupLabel: v.groupLabel,
                 onBudget: v.onBudget,
                 notes: v.notes,
               });

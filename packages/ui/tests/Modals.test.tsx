@@ -2798,7 +2798,7 @@ describe("AccountModal", () => {
     expect(onSave).toHaveBeenCalledWith({
       name: "Savings",
       kind: "liquid",
-      groupLabel: "Liquid",
+      groupLabel: "Budget Accounts",
       balance: 25075,
       onBudget: true,
       notes: "",
@@ -2829,18 +2829,19 @@ describe("AccountModal", () => {
     });
   });
 
-  it("saves an off-budget account", () => {
+  it("saves an off-budget account via the Tracking toggle", () => {
     const onSave = vi.fn();
     render(<AccountModal onClose={() => {}} onSave={onSave} />);
     fireEvent.change(screen.getByRole("textbox", { name: /name/i }), {
       target: { value: "RRSP" },
     });
-    pickFromOpenDropdownByValue(/type/i, "offbudget");
+    fireEvent.click(screen.getByRole("radio", { name: "Tracking" }));
+    expect(screen.getByText(/tracking accounts sit outside the budget/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /^add account$/i }));
     expect(onSave).toHaveBeenCalledWith({
       name: "RRSP",
       kind: "offbudget",
-      groupLabel: "Retirement",
+      groupLabel: "Off Budget",
       balance: 0,
       onBudget: false,
       notes: "",
@@ -2870,7 +2871,7 @@ describe("AccountModal", () => {
     expect(onSave).toHaveBeenCalledWith({
       name: "Chequing",
       kind: "liquid",
-      groupLabel: "Liquid",
+      groupLabel: "Budget Accounts",
       onBudget: true,
       notes: "",
     });
@@ -2952,28 +2953,29 @@ describe("AccountModal", () => {
     expect(screen.getByText(/non-zero balance/i)).toBeInTheDocument();
   });
 
-  it("enables Account Type dropdown in edit mode when transactionCount is 0", () => {
+  it("enables the budget toggle in edit mode when transactionCount is 0", () => {
     const onSave = vi.fn();
     render(
       <AccountModal
-        initial={{ id: 5, name: "Empty Account", kind: "liquid", balance: "0", onBudget: true, sort: 0 }}
+        initial={{ id: 5, name: "Empty Account", kind: "liquid", balance: "0", onBudget: true, sort: 0, groupLabel: "Budget Accounts" }}
         transactionCount={0}
         onClose={() => {}}
         onSave={onSave}
       />
     );
-    pickFromOpenDropdownByValue(/type/i, "offbudget");
+    fireEvent.click(screen.getByRole("radio", { name: "Tracking" }));
     fireEvent.click(screen.getByRole("button", { name: /^save changes$/i }));
+    // Edits keep the stored group; only the budget status flips.
     expect(onSave).toHaveBeenCalledWith({
       name: "Empty Account",
       kind: "offbudget",
-      groupLabel: "Retirement",
+      groupLabel: "Budget Accounts",
       onBudget: false,
       notes: "",
     });
   });
 
-  it("disables Account Type dropdown in edit mode when transactionCount > 0", () => {
+  it("disables budget status and account type in edit mode when transactionCount > 0", () => {
     render(
       <AccountModal
         initial={{ id: 6, name: "Active Account", kind: "liquid", balance: "1000", onBudget: true, sort: 0 }}
@@ -2982,7 +2984,89 @@ describe("AccountModal", () => {
         onSave={() => {}}
       />
     );
-    expect(screen.getByText(/account type is locked because this account has 5 transactions/i)).toBeInTheDocument();
+    expect(screen.getByText(/budget status and account type are locked because this account has 5 transactions/i)).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "On budget" })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: "Tracking" })).toBeDisabled();
+  });
+
+  it("keeps the stored sidebar group when editing an account with transactions", () => {
+    const onSave = vi.fn();
+    render(
+      <AccountModal
+        initial={{ id: 11, name: "Home Value", kind: "offbudget", balance: "97900000", onBudget: false, sort: 16, groupLabel: "Property" }}
+        transactionCount={3}
+        onClose={() => {}}
+        onSave={onSave}
+      />
+    );
+    expect(screen.getByDisplayValue("Property")).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("textbox", { name: /name/i }), {
+      target: { value: "Home Value (new appraisal)" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^save changes$/i }));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "offbudget", groupLabel: "Property", onBudget: false })
+    );
+  });
+
+  it("offers existing sidebar groups and saves the picked one", () => {
+    const onSave = vi.fn();
+    render(<AccountModal accounts={accounts} onClose={() => {}} onSave={onSave} />);
+    fireEvent.change(screen.getByRole("textbox", { name: /name/i }), {
+      target: { value: "TFSA" },
+    });
+    const groupInput = openSearchlistByPlaceholder("e.g. Investments");
+    fireEvent.change(groupInput, { target: { value: "" } });
+    expect(screen.getByRole("option", { name: "Off Budget" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("option", { name: "Off Budget" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Tracking" }));
+    fireEvent.click(screen.getByRole("button", { name: /^add account$/i }));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "TFSA", kind: "offbudget", groupLabel: "Off Budget", onBudget: false })
+    );
+  });
+
+  it("creates a brand-new sidebar group from the group field", () => {
+    const onSave = vi.fn();
+    render(<AccountModal accounts={accounts} onClose={() => {}} onSave={onSave} />);
+    fireEvent.change(screen.getByRole("textbox", { name: /name/i }), {
+      target: { value: "Cabin Value" },
+    });
+    fireEvent.click(screen.getByRole("radio", { name: "Tracking" }));
+    const groupInput = openSearchlistByPlaceholder("e.g. Investments");
+    fireEvent.change(groupInput, { target: { value: "Property" } });
+    fireEvent.click(screen.getByRole("option", { name: /create/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^add account$/i }));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "offbudget", groupLabel: "Property", onBudget: false })
+    );
+  });
+
+  it("restores the previous account type when toggled back on-budget", () => {
+    const onSave = vi.fn();
+    render(<AccountModal onClose={() => {}} onSave={onSave} />);
+    fireEvent.change(screen.getByRole("textbox", { name: /name/i }), {
+      target: { value: "Visa" },
+    });
+    pickFromOpenDropdownByValue(/type/i, "credit");
+    fireEvent.click(screen.getByRole("radio", { name: "Tracking" }));
+    fireEvent.click(screen.getByRole("radio", { name: "On budget" }));
+    fireEvent.click(screen.getByRole("button", { name: /^add account$/i }));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "credit", groupLabel: "Credit Cards", onBudget: true })
+    );
+  });
+
+  it("blocks saving while the sidebar group is empty", () => {
+    const onSave = vi.fn();
+    render(<AccountModal onClose={() => {}} onSave={onSave} />);
+    fireEvent.change(screen.getByRole("textbox", { name: /name/i }), {
+      target: { value: "Savings" },
+    });
+    const groupInput = openSearchlistByPlaceholder("e.g. Investments");
+    fireEvent.change(groupInput, { target: { value: "   " } });
+    expect(screen.getByRole("button", { name: /^add account$/i })).toBeDisabled();
+    expect(onSave).not.toHaveBeenCalled();
   });
 });
 

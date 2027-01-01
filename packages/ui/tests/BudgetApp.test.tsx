@@ -360,7 +360,9 @@ describe("BudgetApp", () => {
     const seed = makeSeedBudgetData();
     const account = seed.accounts.find((a) => a.id === 1);
     const txCount = account
-      ? seed.transactions.filter((t) => t.accountId === account.id).length
+      ? seed.transactions.filter(
+          (t) => t.accountId === account.id || t.transferAccountId === account.id
+        ).length
       : 0;
     render(<BudgetApp data={seed} api={api} />);
 
@@ -654,6 +656,36 @@ describe("BudgetApp", () => {
           c.args[0] === 1 &&
           (c.args[1] as any)?.name === "TD Renamed" &&
           (c.args[1] as any)?.onBudget === true
+      )
+    ).toBe(true);
+  });
+
+  it("calls api.updateAccount with groupLabel when moving an account to another sidebar group", async () => {
+    const { api, calls } = makeApi();
+    const seed = makeSeedBudgetData();
+    const account = seed.accounts.find((a) => a.id === 1);
+    render(<BudgetApp data={seed} api={api} />);
+
+    const editBtn = screen.getByRole("button", {
+      name: `Edit account ${account?.name ?? ""}`,
+    });
+    fireEvent.click(editBtn);
+
+    expect(screen.getByDisplayValue("Budget Accounts")).toBeInTheDocument();
+    const groupInput = openSearchlistByPlaceholder("e.g. Investments");
+    fireEvent.change(groupInput, { target: { value: "Everyday" } });
+    fireEvent.click(screen.getByRole("option", { name: /create/i }));
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /save changes/i }));
+    });
+
+    expect(
+      calls.some(
+        (c) =>
+          c.method === "updateAccount" &&
+          c.args[0] === 1 &&
+          (c.args[1] as any)?.groupLabel === "Everyday"
       )
     ).toBe(true);
   });
