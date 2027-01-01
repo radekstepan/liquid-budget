@@ -280,8 +280,13 @@ export function detectBankImportFormat(
   if (rows.length === 0) return null;
   const kind: BankImportFileKind | undefined =
     opts.fileKind === "xlsx" ? "xls" : opts.fileKind;
+  // Spreadsheet uploads arrive as plain cell tables, so any header-based
+  // format can match them — the header scoring below picks the best fit
+  // (e.g. a Scotia Balance column outscores the partial AMEX match). CSV
+  // uploads keep the file-kind filter so the XLS-only AMEX layout never
+  // steals them. (TD's headerless check below stays CSV-only either way.)
   const candidates = BANK_IMPORT_OPTIONS.filter(
-    (opt) => kind == null || BANK_IMPORT_CONFIGS[opt.id].fileKind === kind
+    (opt) => kind == null || kind === "xls" || BANK_IMPORT_CONFIGS[opt.id].fileKind === kind
   );
 
   let best: { id: BankImportId; score: number } | null = null;

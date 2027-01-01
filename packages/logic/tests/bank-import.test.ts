@@ -52,6 +52,35 @@ function amexTable(extraRows: string[][] = []): string[][] {
   ];
 }
 
+// Mirrors the real AMEX "Transaction Details" sheet: preamble rows, then a
+// wide header with both Date and Date Processed plus a trailing Merchant
+// column, and day-first text dates.
+function amexDetailsTable(): string[][] {
+  return [
+    ["Transaction Details", "American Express Cobalt Card / 02 Dec 2026 to 01 Jan 2027", "", "", "", "", "", "", "", "", "", "", "", "", ""],
+    ["Prepared for", "", "", "", "", "", "", "", "", "", "", "", "", "", ""],
+    ["RADEK STEPAN", "", "", "", "", "", "", "", "", "", "", "", "", "", ""],
+    ["Account Number", "", "", "", "", "", "", "", "", "", "", "", "", "", ""],
+    ["XXXX-XXXXXX-82007", "", "", "", "", "", "", "", "", "", "", "", "", "", ""],
+    ["", "", "", "", "", "", "", "", "", "", "", "", "", "", ""],
+    ["Date", "Date Processed", "Description", "Amount", "Foreign Spend Amount", "Commission", "Exchange Rate", "Additional Information", "Merchant", "Address", "City / Province", "Postal Code", "Country", "Reference", ""],
+    ["31 Dec 2026", "31 Dec 2026", "COFFEE SHOP", "28.17", " ", "", "", "", "COFFEE SHOP", "12528 HARRIS RD", "PITT MEADOWS", "V3Y 2J4", "CANADA", "AT263650005000010775743", ""],
+    ["22 Dec 2026", "22 Dec 2026", "PAYMENT RECEIVED - THANK YOU", "-3191.73", " ", "", "", "", "PAYMENT RECEIVED - THANK YOU", "", "", "", "", "", ""],
+  ];
+}
+
+// Mirrors the real Scotia chequing XLSX export: header in the first row with
+// a trailing Balance column, ISO date strings (as read from Excel date
+// cells), and already-signed amounts.
+function scotiaBalanceTable(): string[][] {
+  return [
+    ["Filter", "Date", "Description", "Sub-description", "Type of Transaction", "Amount", "Balance"],
+    ["All available transactions (up to 2 years), From date=2025-01-01", "2026-12-17", "service charge", "Monthly Fees ", "Debit", "-3.95", "423.48"],
+    ["", "2026-04-30", "credit memo", "1/Equatex Ag-0102 ", "Credit", "3710.35", "9504.6"],
+    ["", "2026-04-28", "abm withdrawal", " ", "Debit", "-80", "5794.25"],
+  ];
+}
+
 function rowsFrom(result: ReturnType<typeof parseBankCsv>) {
   expect(result.error).toBeNull();
   expect(result.csv).not.toBeNull();
@@ -108,6 +137,18 @@ describe("bank import configs", () => {
     expect(detectBankImportFormat(parseCsv(TD_CSV), { fileKind: "csv" })).toBe("td");
     expect(detectBankImportFormat(amexTable(), { fileKind: "xls" })).toBe("amex");
     expect(detectBankImportFormat(amexTable(), { fileKind: "xlsx" })).toBe("amex");
+  });
+
+  it("detects any header-based format from spreadsheet tables, not just AMEX", () => {
+    // The Scotia chequing XLSX export must not fall through to the AMEX
+    // default: its Sub-description/Balance columns outscore the AMEX match.
+    expect(detectBankImportFormat(scotiaBalanceTable(), { fileKind: "xls" })).toBe("scotiabank");
+    expect(detectBankImportFormat(scotiaBalanceTable(), { fileKind: "xlsx" })).toBe("scotiabank");
+    expect(detectBankImportFormat(parseCsv(SCOTIA_CSV), { fileKind: "xls" })).toBe("scotiabank");
+    expect(detectBankImportFormat(parseCsv(EQ_CSV), { fileKind: "xls" })).toBe("eqbank");
+    // And the real AMEX details layout still wins for its own sheets.
+    expect(detectBankImportFormat(amexDetailsTable(), { fileKind: "xls" })).toBe("amex");
+    expect(detectBankImportFormat(amexDetailsTable(), { fileKind: "xlsx" })).toBe("amex");
   });
 });
 
@@ -195,6 +236,25 @@ describe("American Express XLS table", () => {
     const serial = rows.find((r) => r.payee === "Merchant");
     expect(serial).toMatchObject({ date: "2022-12-31", amountCents: -500, error: null });
   });
+
+  it("handles the wide Transaction Details layout with day-first text dates", () => {
+    const result = bankTableToCsv(amexDetailsTable(), "amex");
+    expect(result.rowCount).toBe(2);
+    const rows = rowsFrom(result);
+    expect(rows[0]).toMatchObject({
+      date: "2026-12-31",
+      payee: "COFFEE SHOP",
+      memo: "COFFEE SHOP",
+      amountCents: -2817,
+      error: null,
+    });
+    expect(rows[1]).toMatchObject({
+      date: "2026-12-22",
+      payee: "PAYMENT RECEIVED - THANK YOU",
+      amountCents: 319173,
+      error: null,
+    });
+  });
 });
 
 describe("Scotiabank CSV", () => {
@@ -255,6 +315,35 @@ describe("Scotiabank CSV", () => {
       payee: "service charge",
       memo: "",
       amountCents: -1500,
+      error: null,
+    });
+  });
+});
+
+describe("Scotiabank XLSX table", () => {
+  it("converts the chequing export with ISO dates and signed amounts", () => {
+    const result = bankTableToCsv(scotiaBalanceTable(), "scotiabank");
+    expect(result.rowCount).toBe(3);
+    const rows = rowsFrom(result);
+    expect(rows[0]).toMatchObject({
+      date: "2026-12-17",
+      payee: "Monthly Fees",
+      memo: "service charge",
+      amountCents: -395,
+      error: null,
+    });
+    expect(rows[1]).toMatchObject({
+      date: "2026-04-30",
+      payee: "1/Equatex Ag-0102",
+      memo: "credit memo",
+      amountCents: 371035,
+      error: null,
+    });
+    expect(rows[2]).toMatchObject({
+      date: "2026-04-28",
+      payee: "abm withdrawal",
+      memo: "",
+      amountCents: -8000,
       error: null,
     });
   });
