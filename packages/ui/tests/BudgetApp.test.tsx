@@ -698,10 +698,11 @@ describe("BudgetApp", () => {
     render(<BudgetApp data={makeSeedBudgetData()} api={api} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Rename group Budget Accounts" }));
-    const input = screen.getByRole("textbox", { name: "Rename group Budget Accounts" });
-    fireEvent.change(input, { target: { value: "Everyday" } });
+    fireEvent.change(screen.getByRole("textbox", { name: /group name/i }), {
+      target: { value: "Everyday" },
+    });
     await act(async () => {
-      fireEvent.blur(input);
+      fireEvent.click(screen.getByRole("button", { name: /^save$/i }));
     });
 
     expect(

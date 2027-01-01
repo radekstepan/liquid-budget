@@ -69,7 +69,7 @@ export type BudgetAppApi = {
       archived?: boolean;
       notes?: string;
     },
-    opts?: { undo?: boolean; silent?: boolean }
+    opts?: { undo?: boolean; silent?: boolean; skipReload?: boolean }
   ) => Promise<void>;
   reorderAccount: (id: number, sort: number) => Promise<void>;
   reconcileAccount: (input: {

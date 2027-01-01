@@ -45,7 +45,7 @@ export function createAccountsApi(deps: BudgetApiDeps): Pick<BudgetAppApi, "addA
       },
     });
   },
-  updateAccount: async (id, patch, opts?: { undo?: boolean; silent?: boolean }) => {
+  updateAccount: async (id, patch, opts?: { undo?: boolean; silent?: boolean; skipReload?: boolean }) => {
     const prevAccount = dataRef.current?.accounts.find((a) => a.id === id);
     const prevAccountSnapshot = prevAccount ? { ...prevAccount } : null;
     const rollback = () => {
@@ -109,6 +109,7 @@ export function createAccountsApi(deps: BudgetApiDeps): Pick<BudgetAppApi, "addA
                 failure: "Failed to update account.",
               },
         rollback,
+        skipReload: opts?.skipReload,
       });
     };
     const result = await sendPatch(patch);
@@ -144,14 +145,35 @@ export function createAccountsApi(deps: BudgetApiDeps): Pick<BudgetAppApi, "addA
     const ids = (dataRef.current?.accounts ?? [])
       .filter((a) => !a.archived && a.groupLabel === from)
       .map((a) => a.id);
-    // Sequential silent patches, one toast for the whole rename. A
-    // failure throws after its own error toast, skipping the success
-    // toast; already-renamed accounts keep the new label and a retry
-    // picks up the rest.
-    for (const id of ids) {
-      await api.updateAccount(id, { groupLabel: to }, { silent: true });
+    if (ids.length === 0) return;
+    // Move the whole group in one optimistic paint so the old and new
+    // headers never show side by side; the per-account patches below
+    // then only confirm what's already on screen, with a single
+    // confirming reload at the end. A failure throws after its own
+    // error toast (skipping the success toast) and resyncs from the
+    // server, so already-renamed accounts keep the new label and a
+    // retry picks up the rest.
+    const idSet = new Set(ids);
+    setData((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        accounts: prev.accounts.map((a) =>
+          idSet.has(a.id) ? { ...a, groupLabel: to } : a
+        ),
+        budgetIndex: undefined,
+      };
+    });
+    try {
+      for (const id of ids) {
+        await api.updateAccount(id, { groupLabel: to }, { silent: true, skipReload: true });
+      }
+    } catch (e) {
+      await deps.reload().catch(() => {});
+      throw e;
     }
-    if (ids.length > 0) addToast("Group renamed.", "ok");
+    await deps.reload().catch(() => {});
+    addToast("Group renamed.", "ok");
   },
   };
   return api;

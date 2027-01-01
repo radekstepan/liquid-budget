@@ -5,6 +5,7 @@ import type { Account, AppView } from "@ynab/logic";
 import { fmt, num } from "@ynab/logic";
 import { Button, Icon, Tooltip, cx } from "@ynab/theme";
 import { useLocalStorage } from "./useLocalStorage.js";
+import { GroupModal } from "./modals/GroupModal.js";
 
 export const SIDEBAR_SECTIONS_STORAGE_KEY = "ynab:sidebar:sections";
 export const SIDEBAR_NETWORTH_STORAGE_KEY = "ynab:sidebar:netWorthOpen";
@@ -288,14 +289,9 @@ export const Sidebar = memo(function Sidebar({
   const dragAccId = useRef<number | null>(null);
   const [accOverId, setAccOverId] = useState<number | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
-  // Blur is the single commit path (Enter blurs into it); Escape arms
-  // this so the ensuing blur cancels instead of committing.
-  const cancelRenameRef = useRef(false);
 
-  const commitRename = () => {
+  const commitRename = (to: string) => {
     const from = renaming;
-    const to = draft.trim();
     setRenaming(null);
     if (!from || !to || to === from) return;
     // Carry the collapsed state to the new label (a rename onto an
@@ -501,79 +497,37 @@ export const Sidebar = memo(function Sidebar({
           return (
             <div key={label} className="y-side-group">
               <div className="y-side-row">
-                {renaming === label ? (
-                  <div className="y-side-head flex items-center gap-2 w-full">
-                    <span
-                      className={cx("y-tri ml-[4px] mr-1.5", !isCollapsed && "is-open")}
-                      style={{ borderLeftColor: "var(--y-side-sel-top)", flexShrink: 0 }}
-                    />
-                    <input
-                      autoFocus
-                      ref={(el) => el?.select()}
-                      value={draft}
-                      onChange={(e) => setDraft(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") e.currentTarget.blur();
-                        else if (e.key === "Escape") {
-                          cancelRenameRef.current = true;
-                          e.currentTarget.blur();
-                        }
-                      }}
-                      onBlur={() => {
-                        if (cancelRenameRef.current) {
-                          cancelRenameRef.current = false;
-                          setRenaming(null);
-                          return;
-                        }
-                        commitRename();
-                      }}
-                      className="y-input min-w-0 flex-1"
-                      style={{ textTransform: "none" }}
-                      aria-label={`Rename group ${label}`}
-                    />
-                    <span
-                      className="y-side-amt"
-                      style={{ color: total < 0 ? "var(--y-side-neg)" : undefined, minWidth: amtWidth }}
-                    >
-                      {fmt(total)}
-                    </span>
-                  </div>
-                ) : (
-                  <>
-                    <button
-                      onClick={() => setCollapsed((c) => ({ ...c, [label]: !c[label] }))}
-                      className="y-side-head flex items-center gap-2 w-full"
-                    >
-                      <span
-                        className={cx("y-tri ml-[4px] mr-1.5", !isCollapsed && "is-open")}
-                        style={{ borderLeftColor: "var(--y-side-sel-top)", flexShrink: 0 }}
-                      />
-                      <span className="truncate min-w-0 flex-1">{label}</span>
-                      <span
-                        className="y-side-amt"
-                        style={{ color: total < 0 ? "var(--y-side-neg)" : undefined, minWidth: amtWidth }}
+                <button
+                  onClick={() => setCollapsed((c) => ({ ...c, [label]: !c[label] }))}
+                  className="y-side-head flex items-center gap-2 w-full"
+                >
+                  <span
+                    className={cx("y-tri ml-[4px] mr-1.5", !isCollapsed && "is-open")}
+                    style={{ borderLeftColor: "var(--y-side-sel-top)", flexShrink: 0 }}
+                  />
+                  <span className="truncate min-w-0 flex-1">{label}</span>
+                  <span
+                    className="y-side-amt"
+                    style={{ color: total < 0 ? "var(--y-side-neg)" : undefined, minWidth: amtWidth }}
+                  >
+                    {fmt(total)}
+                  </span>
+                </button>
+                {onRenameGroup && (
+                  <div className="y-side-actions">
+                    <Tooltip tip="Rename group">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setRenaming(label);
+                        }}
+                        className="y-side-edit-btn"
+                        aria-label={`Rename group ${label}`}
                       >
-                        {fmt(total)}
-                      </span>
-                    </button>
-                    {onRenameGroup && (
-                      <div className="y-side-actions">
-                        <Tooltip tip="Rename group">
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setRenaming(label);
-                              setDraft(label);
-                            }}
-                            className="y-side-edit-btn"
-                            aria-label={`Rename group ${label}`}
-                          >
-                            <Icon name="edit" size={11} />
-                          </button>
-                        </Tooltip>
-                      </div>
-                    )}
-                  </>
+                        <Icon name="edit" size={11} />
+                      </button>
+                    </Tooltip>
+                  </div>
                 )}
               </div>
               {!isCollapsed &&
@@ -822,6 +776,13 @@ export const Sidebar = memo(function Sidebar({
         aria-orientation="vertical"
         aria-label="Resize sidebar"
       />
+      {renaming != null && (
+        <GroupModal
+          initialName={renaming}
+          onClose={() => setRenaming(null)}
+          onSave={commitRename}
+        />
+      )}
     </aside>
   );
 });

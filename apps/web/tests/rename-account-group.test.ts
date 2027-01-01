@@ -40,16 +40,17 @@ function makeDeps(data: BudgetData) {
     }
   };
   const addToast = vi.fn(() => ({ id: 1 }) as never);
+  const reload = vi.fn(async () => {});
   const deps: BudgetApiDeps = {
     dataRef,
     setData,
-    reload: vi.fn(async () => {}),
+    reload,
     runMutation: (async (action: () => Promise<unknown>) => action()) as BudgetApiDeps["runMutation"],
     optimisticMutation,
     withSync: async (fn) => fn(),
     addToast,
   };
-  return { deps, dataRef, addToast, seenMessages };
+  return { deps, dataRef, addToast, seenMessages, reload };
 }
 
 describe("renameAccountGroup client", () => {
@@ -63,13 +64,24 @@ describe("renameAccountGroup client", () => {
 
   it("patches every account in the group and toasts once", async () => {
     const data = makeSeedBudgetData();
-    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => jsonResponse({ ok: true }));
-    vi.stubGlobal("fetch", fetchMock);
-
-    const { deps, dataRef, addToast, seenMessages } = makeDeps(data);
-    const api = createAccountsApi(deps);
+    const { deps, dataRef, addToast, seenMessages, reload } = makeDeps(data);
 
     // The seed's Property group holds Home Value + Mortgage Debt.
+    const propertyIds = dataRef
+      .current!.accounts.filter((a) => a.groupLabel === "Property")
+      .map((a) => a.id);
+    let labelsAtFirstFetch: string[] | null = null;
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => {
+      if (labelsAtFirstFetch == null) {
+        labelsAtFirstFetch = dataRef
+          .current!.accounts.filter((a) => propertyIds.includes(a.id))
+          .map((a) => a.groupLabel);
+      }
+      return jsonResponse({ ok: true });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const api = createAccountsApi(deps);
     await api.renameAccountGroup("Property", "Real Estate");
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -85,6 +97,12 @@ describe("renameAccountGroup client", () => {
     expect(seenMessages.every((m) => m.success === undefined)).toBe(true);
     expect(addToast).toHaveBeenCalledTimes(1);
     expect(addToast).toHaveBeenCalledWith("Group renamed.", "ok");
+    // One confirming reload, not one per account: intermediate server
+    // states must never repaint the sidebar mid-rename.
+    expect(reload).toHaveBeenCalledTimes(1);
+    // The whole group moves optimistically before the first request,
+    // so old and new headers never show side by side.
+    expect(labelsAtFirstFetch).toEqual(["Real Estate", "Real Estate"]);
   });
 
   it("leaves already-renamed accounts in place and skips the toast when a patch fails", async () => {
