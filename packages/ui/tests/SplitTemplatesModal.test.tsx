@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { TransactionModal } from "../src/Modals.js";
-import type { Account, Category, SplitTemplate } from "@ynab/logic";
+import type { Account, Category, SplitTemplate, Transaction } from "@ynab/logic";
 import { openSearchlistByPlaceholder, pickPlaceholderSearchableByIndexByValue } from "./dropdown.js";
 
 const accounts: Account[] = [
@@ -140,6 +140,97 @@ describe("TransactionModal split templates", () => {
       subTransactions: [
         { categoryId: 11, amount: -8500, memo: "Uber ride" },
         { transferAccountId: 4, amount: -1500, memo: "Costco" },
+      ],
+    });
+  });
+
+  it("inherits the transaction's category into the unset main leg when converting from single mode", () => {
+    // Editing a categorized single transaction (e.g. the Amex row) and
+    // applying the shipped preset, whose category leg is unset.
+    const chooseWhenApplying: SplitTemplate = {
+      id: 1,
+      name: "Susie 85/15",
+      legs: [
+        { kind: "category", categoryId: null, transferAccountId: null, shareBps: 8500 },
+        { kind: "transfer", categoryId: null, transferAccountId: 4, shareBps: 1500 },
+      ],
+    };
+    const initial: Transaction = {
+      id: 7,
+      accountId: 1,
+      categoryId: 11,
+      date: "2026-12-23",
+      payee: "Amazon",
+      memo: "",
+      amount: "-10000",
+      status: "c",
+    };
+    const onSave = vi.fn();
+    render(
+      <TransactionModal
+        accounts={accounts}
+        categories={categories}
+        defaultAccountId={1}
+        initial={initial}
+        splitTemplates={[chooseWhenApplying]}
+        onClose={() => {}}
+        onSave={onSave}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: /choose split template/i }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Susie 85/15" }));
+
+    expect(screen.getByLabelText("Sub-transaction 1 amount")).toHaveValue("-85.00");
+    expect(screen.getByLabelText("Sub-transaction 2 amount")).toHaveValue("-15.00");
+
+    const saveBtn = screen.getByRole("button", { name: /save changes/i });
+    expect(saveBtn).not.toBeDisabled();
+    fireEvent.click(saveBtn);
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave.mock.calls[0]![0]).toMatchObject({
+      mode: "split",
+      subTransactions: [
+        { categoryId: 11, amount: -8500 },
+        { transferAccountId: 4, amount: -1500 },
+      ],
+    });
+  });
+
+  it("keeps a preset template category instead of inheriting the transaction's", () => {
+    const initial: Transaction = {
+      id: 7,
+      accountId: 1,
+      categoryId: 11,
+      date: "2026-12-23",
+      payee: "Amazon",
+      memo: "",
+      amount: "-10000",
+      status: "c",
+    };
+    const onSave = vi.fn();
+    render(
+      <TransactionModal
+        accounts={accounts}
+        categories={categories}
+        defaultAccountId={1}
+        initial={initial}
+        splitTemplates={[susieTemplate]}
+        onClose={() => {}}
+        onSave={onSave}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: /choose split template/i }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Susie 85/15" }));
+
+    const saveBtn = screen.getByRole("button", { name: /save changes/i });
+    expect(saveBtn).not.toBeDisabled();
+    fireEvent.click(saveBtn);
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave.mock.calls[0]![0]).toMatchObject({
+      mode: "split",
+      subTransactions: [
+        { categoryId: 10, amount: -8500 },
+        { transferAccountId: 4, amount: -1500 },
       ],
     });
   });

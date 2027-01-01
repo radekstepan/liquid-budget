@@ -293,7 +293,24 @@ export function TransactionModal({
             return next;
           })
         : rows;
-    setSubRows(fillSubRowDefaults(merged, memo, payee));
+    // Converting from single/transfer: the first category leg that
+    // leaves its category unset ("choose when applying") inherits the
+    // transaction's current category as the main leg, so e.g. a
+    // categorized Amex row keeps its category on the 85% leg and only
+    // the 15% Susie transfer needs no category. Preset categories,
+    // transfer legs, and already-split rows are never touched.
+    const inherited =
+      mode !== "split" && typeof categoryId === "number"
+        ? (() => {
+            const idx = merged.findIndex(
+              (row, i) => template.legs[i]?.kind === "category" && row.categoryId == null
+            );
+            return idx < 0
+              ? merged
+              : merged.map((row, i) => (i === idx ? { ...row, categoryId } : row));
+          })()
+        : merged;
+    setSubRows(fillSubRowDefaults(inherited, memo, payee));
   };
 
   const otherAccounts = availableAccounts.filter((a) => a.id !== accountId);
