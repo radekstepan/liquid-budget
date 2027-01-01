@@ -506,13 +506,13 @@ export function computeMonthlyInsights(
   insights.sort((a, b) => insightAbsDiff(b) - insightAbsDiff(a));
 
   if (insights.length === 0) {
+    // Mid-month with nothing surfaced: return empty so the UI hides the
+    // section instead of showing a "not enough data" placeholder.
+    if (cutoffDay != null) return insights;
     insights.push({
       id: "clean-spending",
       type: "clean",
-      message:
-        cutoffDay != null
-          ? "Not enough month-to-date data for trends yet"
-          : "Spending is steady within 3-month baseline",
+      message: "Spending is steady within 3-month baseline",
     });
   }
 

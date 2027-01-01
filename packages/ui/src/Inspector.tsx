@@ -628,7 +628,8 @@ export const Inspector = memo(function Inspector({
         </div>
       </Panel>
 
-      {/* Card 3: Trends & Insights (3-Month Average) */}
+      {/* Card 3: Trends & Insights (3-Month Average); hidden when empty */}
+      {effectiveInsights.length > 0 && (
       <Panel title="Trends & Insights" bodyClass="!p-[10px] space-y-1.5">
         {[...effectiveInsights]
           .sort((a, b) => insightAbsDiff(b) - insightAbsDiff(a))
@@ -672,6 +673,7 @@ export const Inspector = memo(function Inspector({
             </div>
           ))}
       </Panel>
+      )}
 
       {importError && (
         <Modal

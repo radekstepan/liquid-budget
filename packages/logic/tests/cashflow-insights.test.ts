@@ -507,8 +507,8 @@ describe("computeMonthlyInsights month-to-date alignment", () => {
     // Groceries at $200 MTD vs the $200 MTD baseline is exactly on pace:
     // not -50% vs the $400 full-month avg, and not worth showing as +0%.
     expect(insights.find((i) => i.categoryName === "Groceries")).toBeUndefined();
-    expect(insights).toHaveLength(1);
-    expect(insights[0]?.type).toBe("clean");
+    // Nothing to show mid-month: no placeholder, so the UI hides the section.
+    expect(insights).toHaveLength(0);
   });
 
   it("still flags early overspend against the MTD baseline", () => {
@@ -537,8 +537,8 @@ describe("computeMonthlyInsights month-to-date alignment", () => {
     expect(insights.find((i) => i.categoryName === "Groceries")).toBeUndefined();
     // Condo Fees has no MTD baseline either (nothing due yet), so it stays hidden.
     expect(insights.find((i) => i.categoryName === "Condo Fees")).toBeUndefined();
-    expect(insights).toHaveLength(1);
-    expect(insights[0]?.type).toBe("clean");
+    // Nothing to show mid-month: no placeholder, so the UI hides the section.
+    expect(insights).toHaveLength(0);
   });
 
   it("surfaces real MTD overspend above an unpaid bill with a positive MTD baseline", () => {

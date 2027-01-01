@@ -432,5 +432,24 @@ describe("Inspector", () => {
       expect(screen.getByText("+41%")).toBeInTheDocument();
       expect(screen.getByText("+20%")).toBeInTheDocument();
     });
+
+    it("hides the whole section when there are no insights (not enough MTD data)", () => {
+      render(<Inspector {...baseProps} insights={[]} />);
+      expect(screen.queryByText("Trends & Insights")).not.toBeInTheDocument();
+      expect(screen.queryByText(/month-to-date data for trends/)).not.toBeInTheDocument();
+    });
+
+    it("still shows the section for other clean placeholders", () => {
+      render(
+        <Inspector
+          {...baseProps}
+          insights={[
+            { id: "clean-spending", type: "clean" as const, message: "Spending is steady within 3-month baseline" },
+          ]}
+        />
+      );
+      expect(screen.getByText("Trends & Insights")).toBeInTheDocument();
+      expect(screen.getAllByText("Spending is steady within 3-month baseline").length).toBeGreaterThan(0);
+    });
   });
 });
