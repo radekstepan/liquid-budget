@@ -67,6 +67,7 @@ function fullStubApi(): BudgetAppApi & Record<string, unknown> {
     deleteAccount: ok,
     updateAccount: ok,
     reorderAccount: ok,
+    renameAccountGroup: ok,
     reconcileAccount: ok,
     getReconcileState: vi.fn().mockResolvedValue({
       accountId: 1,
@@ -262,6 +263,7 @@ describe("BudgetApp privacy mode", () => {
       deleteAccount: ok,
       updateAccount: ok,
       reorderAccount: ok,
+      renameAccountGroup: ok,
       reconcileAccount: ok,
       unreconcileAccount: ok,
     };

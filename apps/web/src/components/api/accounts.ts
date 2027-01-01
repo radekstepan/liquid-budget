@@ -2,9 +2,9 @@ import type { BudgetAppApi } from "@ynab/ui";
 import type { BudgetApiDeps } from "./types";
 import { jsonReq } from "./client";
 
-export function createAccountsApi(deps: BudgetApiDeps): Pick<BudgetAppApi, "addAccount" | "deleteAccount" | "updateAccount" | "reorderAccount"> {
+export function createAccountsApi(deps: BudgetApiDeps): Pick<BudgetAppApi, "addAccount" | "deleteAccount" | "updateAccount" | "reorderAccount" | "renameAccountGroup"> {
   const { dataRef, setData, runMutation, withSync, optimisticMutation, addToast } = deps;
-  const api: Pick<BudgetAppApi, "addAccount" | "deleteAccount" | "updateAccount" | "reorderAccount"> = {
+  const api: Pick<BudgetAppApi, "addAccount" | "deleteAccount" | "updateAccount" | "reorderAccount" | "renameAccountGroup"> = {
   addAccount: async (v) => {
     return withSync(() =>
       runMutation(
@@ -45,7 +45,7 @@ export function createAccountsApi(deps: BudgetApiDeps): Pick<BudgetAppApi, "addA
       },
     });
   },
-  updateAccount: async (id, patch, opts?: { undo?: boolean }) => {
+  updateAccount: async (id, patch, opts?: { undo?: boolean; silent?: boolean }) => {
     const prevAccount = dataRef.current?.accounts.find((a) => a.id === id);
     const prevAccountSnapshot = prevAccount ? { ...prevAccount } : null;
     const rollback = () => {
@@ -99,11 +99,13 @@ export function createAccountsApi(deps: BudgetApiDeps): Pick<BudgetAppApi, "addA
             ? { success: undefined, failure: "Failed to update account." }
             : {
                 success:
-                  p.archived === true
-                    ? "Account closed."
-                    : p.archived === false
-                      ? "Account reopened."
-                      : "Account updated.",
+                  opts?.silent
+                    ? undefined
+                    : p.archived === true
+                      ? "Account closed."
+                      : p.archived === false
+                        ? "Account reopened."
+                        : "Account updated.",
                 failure: "Failed to update account.",
               },
         rollback,
@@ -137,6 +139,19 @@ export function createAccountsApi(deps: BudgetApiDeps): Pick<BudgetAppApi, "addA
         { failure: "Failed to reorder account." }
       )
     );
+  },
+  renameAccountGroup: async (from, to) => {
+    const ids = (dataRef.current?.accounts ?? [])
+      .filter((a) => !a.archived && a.groupLabel === from)
+      .map((a) => a.id);
+    // Sequential silent patches, one toast for the whole rename. A
+    // failure throws after its own error toast, skipping the success
+    // toast; already-renamed accounts keep the new label and a retry
+    // picks up the rest.
+    for (const id of ids) {
+      await api.updateAccount(id, { groupLabel: to }, { silent: true });
+    }
+    if (ids.length > 0) addToast("Group renamed.", "ok");
   },
   };
   return api;

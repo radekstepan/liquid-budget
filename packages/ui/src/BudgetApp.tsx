@@ -569,6 +569,7 @@ export function BudgetApp({
           onAddAccount={() => setModal({ kind: "account" })}
           onEditAccount={(id) => setModal({ kind: "editAccount", accountId: id })}
           onReorderAccount={api.reorderAccount}
+          onRenameGroup={api.renameAccountGroup}
           newByAccount={newByAccount}
           duplicatesByAccount={duplicatesByAccount}
           onBadgeClick={handleBadgeClick}

@@ -197,6 +197,7 @@ export const Sidebar = memo(function Sidebar({
   onAddAccount,
   onEditAccount,
   onReorderAccount,
+  onRenameGroup,
   newByAccount,
   duplicatesByAccount,
   onBadgeClick,
@@ -211,6 +212,8 @@ export const Sidebar = memo(function Sidebar({
   onAddAccount: () => void;
   onEditAccount?: (id: number) => void;
   onReorderAccount?: (id: number, sort: number) => Promise<void> | void;
+  /** Rename a sidebar group header (inline pencil). Absence hides the pencil. */
+  onRenameGroup?: (from: string, to: string) => Promise<void> | void;
   /** Per-account "new" count: unreviewed imports/posts plus still-due scheduled. */
   newByAccount?: Record<number, number>;
   /** Per-account count of rows still carrying the duplicate marker. */
@@ -284,6 +287,31 @@ export const Sidebar = memo(function Sidebar({
   const isResizing = useRef(false);
   const dragAccId = useRef<number | null>(null);
   const [accOverId, setAccOverId] = useState<number | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
+  // Blur is the single commit path (Enter blurs into it); Escape arms
+  // this so the ensuing blur cancels instead of committing.
+  const cancelRenameRef = useRef(false);
+
+  const commitRename = () => {
+    const from = renaming;
+    const to = draft.trim();
+    setRenaming(null);
+    if (!from || !to || to === from) return;
+    // Carry the collapsed state to the new label (a rename onto an
+    // existing label merges into that section and keeps its state).
+    setCollapsed((c) => {
+      const v = c[from];
+      if (v === undefined) return c;
+      const next = { ...c };
+      delete next[from];
+      if (!(to in next)) next[to] = v;
+      return next;
+    });
+    // Failure already surfaces as an error toast from the mutation
+    // wrapper; nothing left to do with a rejection here.
+    void Promise.resolve(onRenameGroup?.(from, to)).catch(() => {});
+  };
 
   const startResizing = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -472,22 +500,82 @@ export const Sidebar = memo(function Sidebar({
           const amtWidth = amtWidthFor(list);
           return (
             <div key={label} className="y-side-group">
-              <button
-                onClick={() => setCollapsed((c) => ({ ...c, [label]: !c[label] }))}
-                className="y-side-head flex items-center gap-2 w-full"
-              >
-                <span
-                  className={cx("y-tri ml-[4px] mr-1.5", !isCollapsed && "is-open")}
-                  style={{ borderLeftColor: "var(--y-side-sel-top)", flexShrink: 0 }}
-                />
-                <span className="truncate min-w-0 flex-1">{label}</span>
-                <span
-                  className="y-side-amt"
-                  style={{ color: total < 0 ? "var(--y-side-neg)" : undefined, minWidth: amtWidth }}
-                >
-                  {fmt(total)}
-                </span>
-              </button>
+              <div className="y-side-row">
+                {renaming === label ? (
+                  <div className="y-side-head flex items-center gap-2 w-full">
+                    <span
+                      className={cx("y-tri ml-[4px] mr-1.5", !isCollapsed && "is-open")}
+                      style={{ borderLeftColor: "var(--y-side-sel-top)", flexShrink: 0 }}
+                    />
+                    <input
+                      autoFocus
+                      ref={(el) => el?.select()}
+                      value={draft}
+                      onChange={(e) => setDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") e.currentTarget.blur();
+                        else if (e.key === "Escape") {
+                          cancelRenameRef.current = true;
+                          e.currentTarget.blur();
+                        }
+                      }}
+                      onBlur={() => {
+                        if (cancelRenameRef.current) {
+                          cancelRenameRef.current = false;
+                          setRenaming(null);
+                          return;
+                        }
+                        commitRename();
+                      }}
+                      className="y-input min-w-0 flex-1"
+                      style={{ textTransform: "none" }}
+                      aria-label={`Rename group ${label}`}
+                    />
+                    <span
+                      className="y-side-amt"
+                      style={{ color: total < 0 ? "var(--y-side-neg)" : undefined, minWidth: amtWidth }}
+                    >
+                      {fmt(total)}
+                    </span>
+                  </div>
+                ) : (
+                  <>
+                    <button
+                      onClick={() => setCollapsed((c) => ({ ...c, [label]: !c[label] }))}
+                      className="y-side-head flex items-center gap-2 w-full"
+                    >
+                      <span
+                        className={cx("y-tri ml-[4px] mr-1.5", !isCollapsed && "is-open")}
+                        style={{ borderLeftColor: "var(--y-side-sel-top)", flexShrink: 0 }}
+                      />
+                      <span className="truncate min-w-0 flex-1">{label}</span>
+                      <span
+                        className="y-side-amt"
+                        style={{ color: total < 0 ? "var(--y-side-neg)" : undefined, minWidth: amtWidth }}
+                      >
+                        {fmt(total)}
+                      </span>
+                    </button>
+                    {onRenameGroup && (
+                      <div className="y-side-actions">
+                        <Tooltip tip="Rename group">
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setRenaming(label);
+                              setDraft(label);
+                            }}
+                            className="y-side-edit-btn"
+                            aria-label={`Rename group ${label}`}
+                          >
+                            <Icon name="edit" size={11} />
+                          </button>
+                        </Tooltip>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
               {!isCollapsed &&
                 list.map((a) => {
                   const isSelected = view === "transactions" && selectedAccountId === a.id;

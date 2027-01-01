@@ -120,6 +120,7 @@ export function guardApiForPrivacy(
     deleteAccount: blocked("deleteAccount"),
     updateAccount: blocked("updateAccount"),
     reorderAccount: blocked("reorderAccount"),
+    renameAccountGroup: blocked("renameAccountGroup"),
     reconcileAccount: blocked("reconcileAccount"),
     unreconcileAccount: blocked("unreconcileAccount"),
     importYnab4: maybeBlocked("importYnab4", api.importYnab4),

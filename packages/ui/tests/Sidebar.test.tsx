@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { Sidebar } from "../src/Sidebar.js";
+import { Sidebar, SIDEBAR_SECTIONS_STORAGE_KEY } from "../src/Sidebar.js";
 import type { Account } from "@ynab/logic";
 
 const accounts: Account[] = [
@@ -663,6 +663,104 @@ describe("Sidebar", () => {
 
     expect(screen.getByLabelText("Note on Noted Checking")).toBeInTheDocument();
     expect(screen.queryByLabelText("Note on Plain Checking")).not.toBeInTheDocument();
+  });
+
+  describe("group rename", () => {
+    afterEach(() => {
+      localStorage.removeItem(SIDEBAR_SECTIONS_STORAGE_KEY);
+    });
+
+    function renderWithRename(onRenameGroup?: (from: string, to: string) => void) {
+      return render(
+        <Sidebar
+          view="budget"
+          setView={() => {}}
+          accounts={accounts}
+          selectedAccountId={null}
+          onSelectAccount={() => {}}
+          onAddAccount={() => {}}
+          onRenameGroup={onRenameGroup}
+        />
+      );
+    }
+
+    it("shows a rename pencil on each group header when onRenameGroup is provided", () => {
+      renderWithRename(() => {});
+      expect(screen.getByRole("button", { name: "Rename group Liquid" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Rename group Credit Cards" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Rename group Retirement" })).toBeInTheDocument();
+    });
+
+    it("hides the rename pencil when onRenameGroup is omitted", () => {
+      renderWithRename();
+      expect(screen.queryByRole("button", { name: /rename group/i })).not.toBeInTheDocument();
+    });
+
+    it("commits the new label on Enter", () => {
+      const onRenameGroup = vi.fn();
+      renderWithRename(onRenameGroup);
+      fireEvent.click(screen.getByRole("button", { name: "Rename group Liquid" }));
+      const input = screen.getByRole("textbox", { name: "Rename group Liquid" });
+      expect(input).toHaveValue("Liquid");
+      fireEvent.change(input, { target: { value: "Everyday" } });
+      input.focus();
+      fireEvent.keyDown(input, { key: "Enter" });
+      expect(onRenameGroup).toHaveBeenCalledWith("Liquid", "Everyday");
+      expect(screen.queryByRole("textbox", { name: "Rename group Liquid" })).not.toBeInTheDocument();
+    });
+
+    it("commits on blur (click-away)", () => {
+      const onRenameGroup = vi.fn();
+      renderWithRename(onRenameGroup);
+      fireEvent.click(screen.getByRole("button", { name: "Rename group Liquid" }));
+      const input = screen.getByRole("textbox", { name: "Rename group Liquid" });
+      fireEvent.change(input, { target: { value: "Everyday" } });
+      fireEvent.blur(input);
+      expect(onRenameGroup).toHaveBeenCalledWith("Liquid", "Everyday");
+    });
+
+    it("cancels on Escape without calling onRenameGroup", () => {
+      const onRenameGroup = vi.fn();
+      renderWithRename(onRenameGroup);
+      fireEvent.click(screen.getByRole("button", { name: "Rename group Liquid" }));
+      const input = screen.getByRole("textbox", { name: "Rename group Liquid" });
+      fireEvent.change(input, { target: { value: "Everyday" } });
+      input.focus();
+      fireEvent.keyDown(input, { key: "Escape" });
+      expect(onRenameGroup).not.toHaveBeenCalled();
+      expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Rename group Liquid" })).toBeInTheDocument();
+    });
+
+    it("ignores empty and unchanged labels", () => {
+      const onRenameGroup = vi.fn();
+      renderWithRename(onRenameGroup);
+      fireEvent.click(screen.getByRole("button", { name: "Rename group Liquid" }));
+      const input = screen.getByRole("textbox", { name: "Rename group Liquid" });
+      fireEvent.change(input, { target: { value: "   " } });
+      fireEvent.blur(input);
+      expect(onRenameGroup).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole("button", { name: "Rename group Liquid" }));
+      fireEvent.blur(screen.getByRole("textbox", { name: "Rename group Liquid" }));
+      expect(onRenameGroup).not.toHaveBeenCalled();
+    });
+
+    it("carries the collapsed state to the new label", () => {
+      localStorage.setItem(SIDEBAR_SECTIONS_STORAGE_KEY, JSON.stringify({ Liquid: true }));
+      const onRenameGroup = vi.fn();
+      renderWithRename(onRenameGroup);
+      // Collapsed: the accounts under Liquid are hidden.
+      expect(screen.queryByRole("button", { name: /^cash /i })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Rename group Liquid" }));
+      const input = screen.getByRole("textbox", { name: "Rename group Liquid" });
+      fireEvent.change(input, { target: { value: "Everyday" } });
+      fireEvent.blur(input);
+      expect(onRenameGroup).toHaveBeenCalledWith("Liquid", "Everyday");
+      expect(JSON.parse(localStorage.getItem(SIDEBAR_SECTIONS_STORAGE_KEY) ?? "{}")).toEqual({
+        Everyday: true,
+      });
+    });
   });
 });
 

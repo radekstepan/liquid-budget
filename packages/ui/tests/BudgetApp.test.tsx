@@ -54,6 +54,9 @@ function makeApi(overrides: Partial<BudgetAppApi> = {}): {
     deleteAccount: vi.fn(async (...args) => {
       calls.push({ method: "deleteAccount", args });
     }),
+    renameAccountGroup: vi.fn(async (...args) => {
+      calls.push({ method: "renameAccountGroup", args });
+    }),
     updateAccount: vi.fn(async (...args) => {
       calls.push({ method: "updateAccount", args });
     }),
@@ -686,6 +689,27 @@ describe("BudgetApp", () => {
           c.method === "updateAccount" &&
           c.args[0] === 1 &&
           (c.args[1] as any)?.groupLabel === "Everyday"
+      )
+    ).toBe(true);
+  });
+
+  it("calls api.renameAccountGroup when a sidebar group header is renamed", async () => {
+    const { api, calls } = makeApi();
+    render(<BudgetApp data={makeSeedBudgetData()} api={api} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Rename group Budget Accounts" }));
+    const input = screen.getByRole("textbox", { name: "Rename group Budget Accounts" });
+    fireEvent.change(input, { target: { value: "Everyday" } });
+    await act(async () => {
+      fireEvent.blur(input);
+    });
+
+    expect(
+      calls.some(
+        (c) =>
+          c.method === "renameAccountGroup" &&
+          c.args[0] === "Budget Accounts" &&
+          c.args[1] === "Everyday"
       )
     ).toBe(true);
   });

@@ -57,6 +57,8 @@ export type BudgetAppApi = {
     notes?: string;
   }) => Promise<void>;
   deleteAccount: (id: number) => Promise<void>;
+  /** Rename a sidebar group: moves every account with label `from` to label `to`. */
+  renameAccountGroup: (from: string, to: string) => Promise<void>;
   updateAccount: (
     id: number,
     patch: {
@@ -67,7 +69,7 @@ export type BudgetAppApi = {
       archived?: boolean;
       notes?: string;
     },
-    opts?: { undo?: boolean }
+    opts?: { undo?: boolean; silent?: boolean }
   ) => Promise<void>;
   reorderAccount: (id: number, sort: number) => Promise<void>;
   reconcileAccount: (input: {
