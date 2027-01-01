@@ -328,7 +328,7 @@ export function RecurringModal({
           </Select>
         </Field>
         {mode === "transfer" ? (
-          <Field label="Transfer to">
+          <Field label={parentAmount > 0 ? "Transfer from" : "Transfer to"}>
             <Select
               value={transferAccountId}
               onChange={(v) => setTransferAccountId(v === "" ? "" : Number(v))}

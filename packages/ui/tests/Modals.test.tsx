@@ -1125,7 +1125,7 @@ describe("TransactionModal", () => {
       fireEvent.click(screen.getByRole("button", { name: /^transfer$/i }));
       // +100 inflow to Chequing from Brokerage
       fireEvent.change(screen.getByPlaceholderText("0.00"), { target: { value: "100" } });
-      pickFromOpenSearchableByValue(/transfer to/i, "3");
+      pickFromOpenSearchableByValue(/transfer from/i, "3");
       pickFromOpenSearchableByValue(/^category$/i, "__income__");
 
       const saveBtn = screen.getByRole("button", { name: /save transaction/i });
@@ -1140,6 +1140,27 @@ describe("TransactionModal", () => {
         amount: 10000,
         payee: "Transfer : Brokerage",
       });
+    });
+
+    it("labels the transfer account 'Transfer from' for inflows and 'Transfer to' otherwise", () => {
+      render(
+        <TransactionModal
+          accounts={accounts}
+          categories={categories}
+          defaultAccountId={null}
+          onClose={() => {}}
+          onSave={() => {}}
+        />
+      );
+      fireEvent.click(screen.getByRole("button", { name: /^transfer$/i }));
+      // Empty amount defaults to outflow wording.
+      expect(screen.getByRole("button", { name: /transfer to/i })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /transfer from/i })).not.toBeInTheDocument();
+      fireEvent.change(screen.getByPlaceholderText("0.00"), { target: { value: "100" } });
+      expect(screen.getByRole("button", { name: /transfer from/i })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /transfer to/i })).not.toBeInTheDocument();
+      fireEvent.change(screen.getByPlaceholderText("0.00"), { target: { value: "-100" } });
+      expect(screen.getByRole("button", { name: /transfer to/i })).toBeInTheDocument();
     });
 
     it("enables destination select and allows switching to single, but disables split when editing a transfer", () => {
@@ -2302,6 +2323,26 @@ describe("RecurringModal", () => {
     expect(payload.categoryId).toBeNull();
     // Payee auto-derived as "Transfer : Credit" since blank.
     expect(payload.payee).toBe("Transfer : Credit");
+  });
+
+  it("labels the transfer account 'Transfer from' for inflows and 'Transfer to' otherwise", () => {
+    render(
+      <RecurringModal
+        accounts={accounts}
+        categories={categories}
+        onClose={() => {}}
+        onSave={() => {}}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^transfer$/i }));
+    // Empty amount defaults to outflow wording.
+    expect(screen.getByRole("button", { name: /transfer to/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /transfer from/i })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText("0.00"), { target: { value: "150" } });
+    expect(screen.getByRole("button", { name: /transfer from/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /transfer to/i })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText("0.00"), { target: { value: "-80" } });
+    expect(screen.getByRole("button", { name: /transfer to/i })).toBeInTheDocument();
   });
 
   it("does not allow selecting the 'Select account…' placeholder in Transfer mode", () => {

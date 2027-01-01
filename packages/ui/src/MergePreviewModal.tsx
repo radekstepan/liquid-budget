@@ -345,7 +345,7 @@ function MergeEditorModal({
             </Select>
           </Field>
           {isTransfer ? (
-            <Field label="Transfer to">
+            <Field label={(evalAmount(amount) ?? 0) > 0 ? "Transfer from" : "Transfer to"}>
               <Select
                 value={transferAccountId}
                 onChange={(v) => {

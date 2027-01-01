@@ -217,4 +217,37 @@ describe("MergePreviewModal", () => {
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Merge transactions" })).toBeInTheDocument();
   });
+
+  it("labels the transfer account 'Transfer from' when the merged amount is an inflow", () => {
+    const data = makeSeedBudgetData();
+    const mkTransfer = (id: number, date: string, status: "c" | "u"): Transaction => ({
+      id,
+      accountId: 1,
+      transferAccountId: 2,
+      categoryId: null,
+      date,
+      payee: "Transfer : EQ Bank",
+      memo: "",
+      amount: "5000",
+      status,
+    });
+    render(
+      <MergePreviewModal
+        accounts={data.accounts}
+        categories={data.categories}
+        groups={data.groups}
+        transactions={[mkTransfer(101, "2026-08-02", "c"), mkTransfer(102, "2026-08-01", "u")]}
+        ids={[101, 102]}
+        onClose={() => {}}
+        onConfirm={() => {}}
+      />
+    );
+    const result = screen.getByTestId("merge-result");
+    expect(within(result).getByRole("button", { name: /transfer from/i })).toBeInTheDocument();
+    // Flipping the sign flips the label back.
+    fireEvent.change(within(result).getByDisplayValue("50.00"), {
+      target: { value: "-50.00" },
+    });
+    expect(within(result).getByRole("button", { name: /transfer to/i })).toBeInTheDocument();
+  });
 });
