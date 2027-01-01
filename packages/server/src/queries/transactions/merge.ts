@@ -47,12 +47,6 @@ export async function mergeTransactions(
     }
 
     for (const row of [first, second]) {
-      if (row.status === "r" || row.transferStatus === "r") {
-        throw new TransactionError(
-          `Transaction ${row.id} is reconciled and locked. Unreconcile before merging.`,
-          422
-        );
-      }
       if (row.parentId != null) {
         throw new TransactionError(
           `Transaction ${row.id} is a split sub-transaction and cannot be merged`,
@@ -153,6 +147,73 @@ export async function mergeTransactions(
     // DB row behind the winning mergeable: carries the YNAB4-only
     // columns the logic-layer mergeable does not model.
     const primaryRow = primary.id === first.id ? first : second;
+    const secondaryRow = primary.id === first.id ? second : first;
+
+    // Reconciled legs survive a merge only when the merged row keeps
+    // them on the same account: their round stamps ride along so a
+    // later unreconcile still finds them. Anything else would strand
+    // another account's round (or silently destroy a dest leg's
+    // reconciliation), so it is rejected — unreconcile first. An
+    // explicit non-"r" status override is the preview's unreconcile
+    // path and clears the stamps, mirroring the edit path.
+    let reconciledAt: string | null;
+    let reconciliationId: number | null;
+    if (merged.status === "r") {
+      const donor = [primaryRow, secondaryRow].find(
+        (row) => row.accountId === merged.accountId && row.status === "r"
+      );
+      if (!donor) {
+        const stranded = [primaryRow, secondaryRow].find((row) => row.status === "r");
+        throw new TransactionError(
+          `Transaction ${stranded?.id ?? primary.id} is reconciled and the merged transaction leaves its reconciled account. Unreconcile before merging.`,
+          422
+        );
+      }
+      reconciledAt = donor.reconciledAt ?? null;
+      reconciliationId = donor.reconciliationId ?? null;
+    } else {
+      reconciledAt = null;
+      reconciliationId = null;
+    }
+
+    let transferReconciledAt: string | null;
+    let transferReconciliationId: number | null;
+    if (merged.transferStatus === "r") {
+      const donor = [primaryRow, secondaryRow].find(
+        (row) =>
+          row.transferAccountId === merged.transferAccountId && row.transferStatus === "r"
+      );
+      if (!donor) {
+        const reconciledSource = [primaryRow, secondaryRow].find(
+          (row) => row.transferStatus === "r"
+        );
+        throw new TransactionError(
+          reconciledSource
+            ? `Transaction ${reconciledSource.id} is reconciled on its transfer leg, which the merged transaction leaves. Unreconcile before merging.`
+            : `Transaction ${primaryRow.id} is reconciled and the merged transaction adds a transfer leg that cannot stay reconciled. Unreconcile before merging.`,
+          422
+        );
+      }
+      transferReconciledAt = donor.transferReconciledAt ?? null;
+      transferReconciliationId = donor.transferReconciliationId ?? null;
+    } else {
+      transferReconciledAt = null;
+      transferReconciliationId = null;
+      // A reconciled dest leg the merged row no longer carries must be
+      // released explicitly (transferStatus override), never dropped
+      // silently — edit-path parity for dest-"r" transfers.
+      if (overrides.transferStatus === undefined) {
+        const dropped = [primaryRow, secondaryRow].find(
+          (row) => row.transferAccountId != null && row.transferStatus === "r"
+        );
+        if (dropped) {
+          throw new TransactionError(
+            `Transaction ${dropped.id} is reconciled on its transfer leg, which the merged transaction drops. Unreconcile before merging.`,
+            422
+          );
+        }
+      }
+    }
 
     await applyBalance(db, first.accountId, -Number(first.amount));
     if (first.transferAccountId != null) {
@@ -180,6 +241,10 @@ export async function mergeTransactions(
         amount: merged.amount,
         status: merged.status,
         transferStatus: merged.transferStatus,
+        reconciledAt,
+        reconciliationId,
+        transferReconciledAt,
+        transferReconciliationId,
         flagColor: sanitizeFlagColor(merged.flagColor),
         isIncome: merged.isIncome,
         incomeMonth: merged.incomeMonth,

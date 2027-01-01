@@ -78,6 +78,20 @@ describe("mergeTransactions", () => {
       .where(eq(schema.transactions.id, id));
   }
 
+  /** Seed a reconciliation round the way the reconcile flow would, returning its id. */
+  async function seedReconciliation(db: ReturnType<typeof openMigratedDb>, accountId: number) {
+    const [rec] = await db
+      .insert(schema.reconciliations)
+      .values({
+        accountId,
+        reconciledAt: "2026-12-22",
+        statementDate: "2026-12-22",
+        statementBalance: 0,
+      })
+      .returning();
+    return rec!.id;
+  }
+
   it("merges a manual + imported duplicate with imported data winning", async () => {
     const db = openMigratedDb();
     const { accountId, groceriesId } = await seedTestData(db);
@@ -253,29 +267,220 @@ describe("mergeTransactions", () => {
     expect(err.status).toBe(404);
   });
 
-  it("refuses to merge reconciled (locked) transactions", async () => {
+  it("keeps reconciled legs when merging a reconciled transfer with its uncleared import duplicate", async () => {
+    // The EQ→Amex payment: the transfer is reconciled on both legs and
+    // the Amex-side import arrives uncleared + needs-review.
+    const db = openMigratedDb();
+    const { accountId, savingsId } = await seedTestData(db);
+    const transfer = await createTransfer(
+      db,
+      {
+        accountId,
+        date: "2026-12-21",
+        payee: "Transfer : Savings",
+        amount: -319173,
+        status: "c",
+      },
+      savingsId
+    );
+    const srcRound = await seedReconciliation(db, accountId);
+    const destRound = await seedReconciliation(db, savingsId);
+    await db
+      .update(schema.transactions)
+      .set({
+        status: "r",
+        reconciledAt: "2026-12-22",
+        reconciliationId: srcRound,
+        transferStatus: "r",
+        transferReconciledAt: "2026-12-22",
+        transferReconciliationId: destRound,
+        entityId: "imported-transfer",
+      })
+      .where(eq(schema.transactions.id, transfer.id));
+    const imported = await createTransaction(db, {
+      accountId: savingsId,
+      date: "2026-12-22",
+      payee: "PAYMENT RECEIVED - THANK YOU",
+      amount: 319173,
+      status: "c",
+    });
+    await markImported(db, imported.id);
+
+    const { merged, deletedId } = await mergeTransactions(db, [transfer.id, imported.id]);
+
+    // Both rows are imported, so the lower id (the transfer) survives.
+    expect(merged.id).toBe(transfer.id);
+    expect(deletedId).toBe(imported.id);
+    // Both reconciled legs — and their round stamps — survive untouched.
+    expect(merged).toMatchObject({
+      accountId,
+      transferAccountId: savingsId,
+      amount: -319173,
+      status: "r",
+      transferStatus: "r",
+      reconciledAt: "2026-12-22",
+      reconciliationId: srcRound,
+      transferReconciledAt: "2026-12-22",
+      transferReconciliationId: destRound,
+    });
+    // Exactly one transfer effect remains on each account.
+    expect(await balanceOf(db, accountId)).toBe(-319173);
+    expect(await balanceOf(db, savingsId)).toBe(319173);
+  });
+
+  it("carries reconciled status from the deleted manual row onto the surviving import", async () => {
+    const db = openMigratedDb();
+    const { accountId, groceriesId } = await seedTestData(db);
+    const manual = await createTransaction(db, {
+      accountId,
+      categoryId: groceriesId,
+      date: "2026-08-02",
+      payee: "Whole Foods",
+      amount: -5000,
+      status: "c",
+    });
+    const round = await seedReconciliation(db, accountId);
+    await db
+      .update(schema.transactions)
+      .set({ status: "r", reconciledAt: "2026-08-31", reconciliationId: round })
+      .where(eq(schema.transactions.id, manual.id));
+    const imported = await createTransaction(db, {
+      accountId,
+      date: "2026-08-01",
+      payee: "WHOLE FOODS #24",
+      amount: -5000,
+      status: "c",
+    });
+    await markImported(db, imported.id);
+
+    const { merged, deletedId } = await mergeTransactions(db, [manual.id, imported.id]);
+
+    expect(merged.id).toBe(imported.id);
+    expect(deletedId).toBe(manual.id);
+    expect(merged).toMatchObject({
+      status: "r",
+      reconciledAt: "2026-08-31",
+      reconciliationId: round,
+    });
+    expect(await balanceOf(db, accountId)).toBe(-5000);
+  });
+
+  it("clears reconcile stamps when the preview downgrades a reconciled survivor", async () => {
     const db = openMigratedDb();
     const { accountId } = await seedTestData(db);
-    const one = await createTransaction(db, {
+    const manual = await createTransaction(db, {
+      accountId,
+      date: "2026-08-02",
+      payee: "Whole Foods",
+      amount: -5000,
+      status: "c",
+    });
+    const round = await seedReconciliation(db, accountId);
+    await db
+      .update(schema.transactions)
+      .set({ status: "r", reconciledAt: "2026-08-31", reconciliationId: round })
+      .where(eq(schema.transactions.id, manual.id));
+    const other = await createTransaction(db, {
+      accountId,
+      date: "2026-08-01",
+      payee: "WHOLE FOODS #24",
+      amount: -5000,
+      status: "c",
+    });
+
+    // Neither row is imported, so the lower id (the reconciled manual
+    // row) survives; the explicit status override unreconciles it.
+    const { merged } = await mergeTransactions(db, [manual.id, other.id], { status: "c" });
+    expect(merged.id).toBe(manual.id);
+    expect(merged).toMatchObject({ status: "c", reconciledAt: null, reconciliationId: null });
+  });
+
+  it("rejects merges that move a reconciled row off its reconciled account", async () => {
+    const db = openMigratedDb();
+    const { accountId, savingsId } = await seedTestData(db);
+    const reconciled = await createTransaction(db, {
       accountId,
       date: "2026-08-01",
       payee: "A",
       amount: -100,
+      status: "c",
     });
-    const two = await createTransaction(db, {
+    const round = await seedReconciliation(db, accountId);
+    await db
+      .update(schema.transactions)
+      .set({ status: "r", reconciledAt: "2026-08-31", reconciliationId: round })
+      .where(eq(schema.transactions.id, reconciled.id));
+    const imported = await createTransaction(db, {
+      accountId: savingsId,
+      date: "2026-08-01",
+      payee: "B",
+      amount: -100,
+      status: "c",
+    });
+    await markImported(db, imported.id);
+
+    // The survivor lives in Savings while the "r" belongs to Checking:
+    // carrying it over would strand another account's round stamps.
+    const err = await mergeTransactions(db, [reconciled.id, imported.id]).catch((e) => e);
+    expect(err).toBeInstanceOf(TransactionError);
+    expect(err.status).toBe(422);
+    expect(err.message).toMatch(/leaves its reconciled account/);
+
+    // Same when an explicit account override moves the reconciled survivor.
+    const same = await createTransaction(db, {
+      accountId,
+      date: "2026-08-01",
+      payee: "C",
+      amount: -100,
+      status: "c",
+    });
+    const err2 = await mergeTransactions(db, [reconciled.id, same.id], {
+      accountId: savingsId,
+    }).catch((e) => e);
+    expect(err2).toBeInstanceOf(TransactionError);
+    expect(err2.status).toBe(422);
+    expect(err2.message).toMatch(/leaves its reconciled account/);
+  });
+
+  it("rejects merges that silently drop a reconciled transfer leg", async () => {
+    const db = openMigratedDb();
+    const { accountId, savingsId } = await seedTestData(db);
+    const transfer = await createTransfer(
+      db,
+      {
+        accountId,
+        date: "2026-08-01",
+        payee: "Transfer : Savings",
+        amount: -100,
+        status: "c",
+      },
+      savingsId
+    );
+    const destRound = await seedReconciliation(db, savingsId);
+    await db
+      .update(schema.transactions)
+      .set({
+        transferStatus: "r",
+        transferReconciledAt: "2026-08-31",
+        transferReconciliationId: destRound,
+      })
+      .where(eq(schema.transactions.id, transfer.id));
+    const other = await createTransaction(db, {
       accountId,
       date: "2026-08-01",
       payee: "B",
       amount: -100,
+      status: "c",
     });
-    await db
-      .update(schema.transactions)
-      .set({ status: "r" })
-      .where(eq(schema.transactions.id, two.id));
 
-    const err = await mergeTransactions(db, [one.id, two.id]).catch((e) => e);
+    // Dropping the transfer leg would destroy the dest account's
+    // reconciliation without an explicit leg-status override.
+    const err = await mergeTransactions(db, [transfer.id, other.id], {
+      transferAccountId: null,
+    }).catch((e) => e);
     expect(err).toBeInstanceOf(TransactionError);
     expect(err.status).toBe(422);
+    expect(err.message).toMatch(/transfer leg/);
   });
 
   it("applies user overrides to the merged fields", async () => {

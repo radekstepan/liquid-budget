@@ -111,6 +111,13 @@ export type MergeTransactionsResult = {
  * Both old balance effects are reversed and the merged effect applied,
  * so merging a duplicate leaves exactly one balance impact.
  *
- * Reconciled (locked) rows and split parents/children are rejected, like
- * the delete/edit paths.
+ * Reconciled legs survive a merge only when the merged row keeps them
+ * on the same account: their status and round stamps (`reconciledAt`,
+ * `reconciliationId`, and the transfer-leg pair) carry onto the
+ * survivor, whether it was the reconciled row or not. A merge that
+ * would move a reconciled leg off its account, or silently drop a
+ * reconciled transfer leg, is rejected (422) — unreconcile first. An
+ * explicit non-"r" status override clears the stamps, mirroring the
+ * edit path. Split parents/children are rejected, like the
+ * delete/edit paths.
  */
