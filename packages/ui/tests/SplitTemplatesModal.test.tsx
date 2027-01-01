@@ -196,6 +196,79 @@ describe("TransactionModal split templates", () => {
     });
   });
 
+  it("auto-clears an uncleared transaction when a template is applied and saves it", () => {
+    const initial: Transaction = {
+      id: 7,
+      accountId: 1,
+      categoryId: 11,
+      date: "2026-12-23",
+      payee: "Amazon",
+      memo: "",
+      amount: "-10000",
+      status: "u",
+    };
+    const onSave = vi.fn();
+    render(
+      <TransactionModal
+        accounts={accounts}
+        categories={categories}
+        defaultAccountId={1}
+        initial={initial}
+        splitTemplates={[susieTemplate]}
+        onClose={() => {}}
+        onSave={onSave}
+      />
+    );
+    expect(screen.getByRole("button", { name: "Uncleared" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /choose split template/i }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Susie 85/15" }));
+
+    // The U flag ticks to C on apply...
+    expect(screen.getByRole("button", { name: "Cleared" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Uncleared" })).not.toBeInTheDocument();
+
+    // ...and Save persists the cleared status.
+    const saveBtn = screen.getByRole("button", { name: /save changes/i });
+    expect(saveBtn).not.toBeDisabled();
+    fireEvent.click(saveBtn);
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave.mock.calls[0]![0]).toMatchObject({ status: "c" });
+  });
+
+  it("leaves the cleared flag alone when template application fails", () => {
+    const initial: Transaction = {
+      id: 7,
+      accountId: 1,
+      categoryId: 11,
+      date: "2026-12-23",
+      payee: "Amazon",
+      memo: "",
+      amount: "-10000",
+      status: "u",
+    };
+    render(
+      <TransactionModal
+        accounts={accounts}
+        categories={categories}
+        defaultAccountId={1}
+        initial={initial}
+        splitTemplates={[susieTemplate]}
+        onClose={() => {}}
+        onSave={() => {}}
+      />
+    );
+    // Blank the total so the template cannot apply.
+    const amountInput = screen.getAllByPlaceholderText("0.00")[0] as HTMLInputElement;
+    fireEvent.change(amountInput, { target: { value: "" } });
+
+    fireEvent.click(screen.getByRole("button", { name: /choose split template/i }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Susie 85/15" }));
+
+    expect(screen.getByText("Enter the total amount first, then apply the template.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Uncleared" })).toBeInTheDocument();
+  });
+
   it("keeps a preset template category instead of inheriting the transaction's", () => {
     const initial: Transaction = {
       id: 7,

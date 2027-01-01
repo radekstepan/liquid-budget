@@ -311,6 +311,12 @@ export function TransactionModal({
           })()
         : merged;
     setSubRows(fillSubRowDefaults(inherited, memo, payee));
+    // Applying a template means the user has matched the row against a
+    // real-world split, so tick an uncleared transaction to cleared. The
+    // cleared state feeds the save payload, so Save persists it. Already
+    // cleared (or reconciled, which cannot reach this path) rows are
+    // untouched.
+    if (!cleared) setCleared(true);
   };
 
   const otherAccounts = availableAccounts.filter((a) => a.id !== accountId);
