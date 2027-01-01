@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, fireEvent, act, waitFor, within } from "@testing-library/react";
-import { BudgetApp, type BudgetAppApi } from "../src/BudgetApp.js";
+import { BudgetApp, PRIVACY_STORAGE_KEY, type BudgetAppApi } from "../src/BudgetApp.js";
 import type { BudgetData } from "@ynab/logic";
 import { makeSeedBudgetData, todayISO, MONTHS_LONG } from "@ynab/logic";
 import { openSearchlistByPlaceholder } from "./dropdown.js";
@@ -1173,6 +1173,65 @@ describe("BudgetApp", () => {
 
     fireEvent.keyDown(window, { key: "k", metaKey: true });
     expect(screen.getByLabelText("Search transactions")).toBeInTheDocument();
+  });
+
+  describe("Export transactions to CSV", () => {
+    it("opens from the settings menu, defaults to the current account, and downloads", async () => {
+      const createObjectURL = vi.fn().mockReturnValue("blob:fake");
+      const revokeObjectURL = vi.fn();
+      vi.stubGlobal("URL", { createObjectURL, revokeObjectURL });
+      // jsdom can't navigate; cancel the download click so it never tries.
+      const cancelClick = (e: Event) => e.preventDefault();
+      document.addEventListener("click", cancelClick, true);
+      try {
+        const { api } = makeApi();
+        render(
+          <BudgetApp
+            data={makeSeedBudgetData()}
+            api={api}
+            initialView="transactions"
+            initialAccount={9}
+          />
+        );
+        fireEvent.click(screen.getByRole("button", { name: /settings/i }));
+        fireEvent.click(screen.getByRole("button", { name: /export transactions to csv/i }));
+
+        expect(screen.getByText("Export Transactions to CSV")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: /export account/i })).toHaveTextContent("Susie");
+
+        fireEvent.click(screen.getByRole("button", { name: /^export$/i }));
+        expect(screen.queryByText("Export Transactions to CSV")).not.toBeInTheDocument();
+
+        expect(createObjectURL).toHaveBeenCalledTimes(1);
+        const blob = createObjectURL.mock.calls[0]![0] as Blob;
+        expect(blob).toBeInstanceOf(Blob);
+        expect(blob.type).toBe("text/csv;charset=utf-8");
+        expect(blob.size).toBeGreaterThan(
+          "Date,Payee,Category,Memo,Outflow,Inflow,Running Balance,".length
+        );
+        expect(revokeObjectURL).toHaveBeenCalledWith("blob:fake");
+      } finally {
+        document.removeEventListener("click", cancelClick, true);
+        vi.unstubAllGlobals();
+        window.localStorage.removeItem("ynab:transactions:accountFilter");
+      }
+    });
+
+    it("is blocked while privacy mode disguises names and amounts", () => {
+      window.localStorage.setItem(PRIVACY_STORAGE_KEY, JSON.stringify({ enabled: true, factor: 0.5 }));
+      try {
+        const { api } = makeApi();
+        render(<BudgetApp data={makeSeedBudgetData()} api={api} />);
+        fireEvent.click(screen.getByRole("button", { name: /settings/i }));
+        fireEvent.click(screen.getByRole("button", { name: /export transactions to csv/i }));
+
+        expect(screen.queryByText("Export Transactions to CSV")).not.toBeInTheDocument();
+        expect(screen.getByText("Editing is disabled")).toBeInTheDocument();
+      } finally {
+        window.localStorage.removeItem(PRIVACY_STORAGE_KEY);
+        window.localStorage.removeItem("ynab:transactions:accountFilter");
+      }
+    });
   });
 });
 

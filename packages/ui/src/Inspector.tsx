@@ -26,6 +26,7 @@ export const Inspector = memo(function Inspector({
   onSelectMonth,
   onImportYnab4,
   onImportCsv,
+  onExportCsv,
   onAnalyzeDuplicates,
   onOpenRenameRules,
   onOpenPayees,
@@ -55,6 +56,7 @@ export const Inspector = memo(function Inspector({
   onSelectMonth: (key: string) => void;
   onImportYnab4?: (file: File) => Promise<ImportSummary | void>;
   onImportCsv?: (file: File) => void;
+  onExportCsv?: () => void;
   onAnalyzeDuplicates?: () => Promise<DuplicateAnalysisResult | void>;
   onOpenRenameRules?: () => void;
   onOpenPayees?: () => void;
@@ -157,6 +159,17 @@ export const Inspector = memo(function Inspector({
               >
                 <Icon name="export" size={12} /> Backup YNAB4
               </button>
+              {onExportCsv && (
+                <button
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onExportCsv();
+                  }}
+                  className="y-menu-item"
+                >
+                  <Icon name="export" size={12} /> Export Transactions to CSV
+                </button>
+              )}
               {onOpenRenameRules && (
                 <button
                   onClick={() => {

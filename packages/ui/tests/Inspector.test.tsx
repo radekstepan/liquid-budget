@@ -340,6 +340,24 @@ describe("Inspector", () => {
     });
   });
 
+  describe("Export transactions to CSV", () => {
+    it("calls back when the menu item is clicked", () => {
+      const onExportCsv = vi.fn();
+      render(<Inspector {...baseProps} onExportCsv={onExportCsv} />);
+      fireEvent.click(screen.getByRole("button", { name: /settings/i }));
+      const item = screen.getByRole("button", { name: /export transactions to csv/i });
+      expect(item.querySelector("svg path")).not.toBeNull();
+      fireEvent.click(item);
+      expect(onExportCsv).toHaveBeenCalledTimes(1);
+    });
+
+    it("hides the menu item when the callback is not provided", () => {
+      render(<Inspector {...baseProps} />);
+      fireEvent.click(screen.getByRole("button", { name: /settings/i }));
+      expect(screen.queryByText("Export Transactions to CSV")).not.toBeInTheDocument();
+    });
+  });
+
   describe("Rename rules shortcut", () => {
     it("opens the settings page when the menu item is clicked", () => {
       const onOpenRenameRules = vi.fn();

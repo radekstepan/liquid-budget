@@ -65,6 +65,8 @@ import {
   AccountModal,
 } from "./Modals.js";
 import { CsvImportModal } from "./CsvImportModal.js";
+import { CsvExportModal } from "./CsvExportModal.js";
+import { downloadTextFile } from "./download.js";
 import { ReconcileModal } from "./ReconcileModal.js";
 import { ErrorBoundary } from "./ErrorBoundary.js";
 
@@ -82,7 +84,8 @@ export type ModalState =
   | { kind: "addGroup" }
   | { kind: "editGroup"; groupId: number }
   | { kind: "reconcile"; accountId: number }
-  | { kind: "csvImport"; file: File; bankMode?: boolean };
+  | { kind: "csvImport"; file: File; bankMode?: boolean }
+  | { kind: "csvExport" };
 
 export type { BudgetAppApi } from "./BudgetAppApi.js";
 import type { BudgetAppApi } from "./BudgetAppApi.js";
@@ -831,6 +834,15 @@ export function BudgetApp({
               }
               setModal({ kind: "csvImport", file, bankMode: true });
             }}
+            onExportCsv={() => {
+              // The export serializes live names/amounts, so it can't run
+              // while names/amounts are disguised.
+              if (privacyMask) {
+                setPrivacyNotice(true);
+                return;
+              }
+              setModal({ kind: "csvExport" });
+            }}
             onAnalyzeDuplicates={api.analyzeDuplicates}
             onOpenRenameRules={() => openSettings("rename")}
             onOpenPayees={() => openSettings("payees")}
@@ -1058,6 +1070,20 @@ export function BudgetApp({
             onClose={() => setModal({ kind: "none" })}
             onImport={async (input) => {
               await api.importCsv?.(input);
+              setModal({ kind: "none" });
+            }}
+          />
+        )}
+        {modal.kind === "csvExport" && (
+          <CsvExportModal
+            accounts={data.accounts}
+            transactions={data.transactions}
+            categories={data.categories}
+            groups={data.groups}
+            defaultAccountId={accountFilter}
+            onClose={() => setModal({ kind: "none" })}
+            onExport={(fileName, csv) => {
+              downloadTextFile(fileName, csv);
               setModal({ kind: "none" });
             }}
           />
