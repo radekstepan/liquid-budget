@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useState, useRef } from "react";
+import { memo, useEffect, useState, useRef } from "react";
 import type { Account, AppView } from "@ynab/logic";
 import { fmt, num } from "@ynab/logic";
 import { Button, Icon, Tooltip, cx } from "@ynab/theme";
@@ -9,6 +9,7 @@ import { GroupModal } from "./modals/GroupModal.js";
 
 export const SIDEBAR_SECTIONS_STORAGE_KEY = "ynab:sidebar:sections";
 export const SIDEBAR_NETWORTH_STORAGE_KEY = "ynab:sidebar:netWorthOpen";
+export const SIDEBAR_GROUP_ORDER_STORAGE_KEY = "ynab:sidebar:groupOrder";
 
 const DEFAULT_COLLAPSED_SECTIONS: Record<string, boolean> = {
   Retirement: true,
@@ -22,6 +23,29 @@ export function isCollapsedSections(v: unknown): v is Record<string, boolean> {
     !Array.isArray(v) &&
     Object.values(v).every((x) => typeof x === "boolean")
   );
+}
+
+export function isGroupOrder(v: unknown): v is string[] {
+  return Array.isArray(v) && v.every((x) => typeof x === "string");
+}
+
+/**
+ * Effective sidebar group order: persisted labels first (in stored order),
+ * then any new labels in default order. Stale labels (groups with no
+ * visible accounts right now) are skipped but left in storage, so
+ * unarchiving an account restores its group's old slot.
+ */
+export function mergeGroupOrder(
+  stored: readonly string[] | null,
+  defaults: readonly string[]
+): string[] {
+  if (stored == null) return [...defaults];
+  const current = new Set(defaults);
+  const ordered = stored.filter((label) => current.has(label));
+  for (const label of defaults) {
+    if (!ordered.includes(label)) ordered.push(label);
+  }
+  return ordered;
 }
 
 export type View = AppView;
@@ -243,7 +267,11 @@ export const Sidebar = memo(function Sidebar({
     (showDupCol && showNewCol ? BADGE_GAP : 0) +
     (showNewCol ? badgeWidthFor(maxNewCount) : 0);
 
-  // Group ordering: discover all groupLabels, prioritizing budget accounts first, sorted by account sort indices
+  // Default group order: budget groups first, then by lowest account sort.
+  // This is only the starting point — the effective order is snapshotted to
+  // storage on first load (see below) and then lives independently, so
+  // reordering accounts within a group (which rewrites their `sort` values)
+  // can never move the groups themselves.
   const seen = Array.from(new Set(activeAccounts.map((a) => a.groupLabel)));
   const groupsWithSort = seen.map((groupLabel) => {
     const groupAccs = activeAccounts.filter((a) => a.groupLabel === groupLabel);
@@ -257,7 +285,18 @@ export const Sidebar = memo(function Sidebar({
     return a.minSort - b.minSort;
   });
 
-  const groups = groupsWithSort.map((g) => g.groupLabel);
+  const defaultGroups = groupsWithSort.map((g) => g.groupLabel);
+  const [storedGroupOrder, setStoredGroupOrder] = useLocalStorage<string[] | null>(
+    SIDEBAR_GROUP_ORDER_STORAGE_KEY,
+    null,
+    (v): v is string[] | null => v === null || isGroupOrder(v)
+  );
+  useEffect(() => {
+    if (storedGroupOrder === null && defaultGroups.length > 0) {
+      setStoredGroupOrder(defaultGroups);
+    }
+  }, [storedGroupOrder, defaultGroups, setStoredGroupOrder]);
+  const groups = mergeGroupOrder(storedGroupOrder, defaultGroups);
   const [collapsed, setCollapsed] = useLocalStorage<Record<string, boolean>>(
     SIDEBAR_SECTIONS_STORAGE_KEY,
     DEFAULT_COLLAPSED_SECTIONS,
@@ -287,8 +326,17 @@ export const Sidebar = memo(function Sidebar({
 
   const isResizing = useRef(false);
   const dragAccId = useRef<number | null>(null);
+  const dragGroup = useRef<string | null>(null);
   const [accOverId, setAccOverId] = useState<number | null>(null);
+  const [groupOver, setGroupOver] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
+
+  const clearDragState = () => {
+    dragAccId.current = null;
+    dragGroup.current = null;
+    setAccOverId(null);
+    setGroupOver(null);
+  };
 
   const commitRename = (to: string) => {
     const from = renaming;
@@ -303,6 +351,13 @@ export const Sidebar = memo(function Sidebar({
       delete next[from];
       if (!(to in next)) next[to] = v;
       return next;
+    });
+    // Same for the persisted group order: the renamed group keeps its
+    // slot (a rename onto an existing label merges into that slot).
+    setStoredGroupOrder((order) => {
+      if (order == null || !order.includes(from)) return order;
+      if (order.includes(to)) return order.filter((label) => label !== from);
+      return order.map((label) => (label === from ? to : label));
     });
     // Failure already surfaces as an error toast from the mutation
     // wrapper; nothing left to do with a rejection here.
@@ -349,13 +404,18 @@ export const Sidebar = memo(function Sidebar({
     }
   };
 
+  // Account drags and group drags are mutually exclusive: each side's
+  // handlers ignore a drag the other side started, so an account can never
+  // land on a group header and a group can never land on an account row.
   const handleDragStart = (e: React.DragEvent, id: number) => {
+    if (dragGroup.current != null) return;
     e.stopPropagation();
     e.dataTransfer.effectAllowed = "move";
     dragAccId.current = id;
   };
 
   const handleDragOver = (e: React.DragEvent, id: number) => {
+    if (dragGroup.current != null) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";
     if (accOverId !== id) setAccOverId(id);
@@ -365,17 +425,15 @@ export const Sidebar = memo(function Sidebar({
     e.preventDefault();
     e.stopPropagation();
     const srcId = dragAccId.current;
-    if (srcId == null || srcId === targetAcc.id || !onReorderAccount) {
-      dragAccId.current = null;
-      setAccOverId(null);
+    if (srcId == null || srcId === targetAcc.id || dragGroup.current != null || !onReorderAccount) {
+      clearDragState();
       return;
     }
 
     const srcIdx = list.findIndex((a) => a.id === srcId);
     const tgtIdx = list.findIndex((a) => a.id === targetAcc.id);
     if (srcIdx === -1 || tgtIdx === -1) {
-      dragAccId.current = null;
-      setAccOverId(null);
+      clearDragState();
       return;
     }
 
@@ -389,8 +447,46 @@ export const Sidebar = memo(function Sidebar({
       }
     });
 
-    dragAccId.current = null;
-    setAccOverId(null);
+    clearDragState();
+  };
+
+  const handleGroupDragStart = (e: React.DragEvent, label: string) => {
+    if (dragAccId.current != null) return;
+    e.stopPropagation();
+    e.dataTransfer.effectAllowed = "move";
+    dragGroup.current = label;
+  };
+
+  const handleGroupDragOver = (e: React.DragEvent, label: string) => {
+    if (dragAccId.current != null) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    if (groupOver !== label) setGroupOver(label);
+  };
+
+  const handleGroupDrop = (e: React.DragEvent, target: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const src = dragGroup.current;
+    if (src == null || src === target || dragAccId.current != null) {
+      clearDragState();
+      return;
+    }
+    const current = mergeGroupOrder(storedGroupOrder, defaultGroups);
+    const srcIdx = current.indexOf(src);
+    const tgtIdx = current.indexOf(target);
+    clearDragState();
+    if (srcIdx === -1 || tgtIdx === -1) return;
+    const reordered = [...current];
+    const [moved] = reordered.splice(srcIdx, 1);
+    reordered.splice(tgtIdx, 0, moved!);
+    setStoredGroupOrder(reordered);
+  };
+
+  // A drag that ends outside any drop target fires no drop handler, so
+  // clear here too — otherwise a stale source would poison the next drag.
+  const handleDragEnd = () => {
+    clearDragState();
   };
 
   const liquid = activeAccounts.filter((a) => a.kind === "liquid" || a.kind === "split");
@@ -496,7 +592,15 @@ export const Sidebar = memo(function Sidebar({
           const amtWidth = amtWidthFor(list);
           return (
             <div key={label} className="y-side-group">
-              <div className="y-side-row">
+              <div
+                className={cx("y-side-row", groupOver === label && "is-drop-target")}
+                draggable
+                onDragStart={(e) => handleGroupDragStart(e, label)}
+                onDragOver={(e) => handleGroupDragOver(e, label)}
+                onDragLeave={() => setGroupOver(null)}
+                onDrop={(e) => handleGroupDrop(e, label)}
+                onDragEnd={handleDragEnd}
+              >
                 <button
                   onClick={() => setCollapsed((c) => ({ ...c, [label]: !c[label] }))}
                   className="y-side-head flex items-center gap-2 w-full"
@@ -546,6 +650,7 @@ export const Sidebar = memo(function Sidebar({
                       onDragOver={(e) => handleDragOver(e, a.id)}
                       onDragLeave={() => setAccOverId(null)}
                       onDrop={(e) => handleDrop(e, a, list)}
+                      onDragEnd={handleDragEnd}
                     >
                       <button
                         onClick={() => onSelectAccount(a.id)}
@@ -650,6 +755,7 @@ export const Sidebar = memo(function Sidebar({
                     onDragOver={(e) => handleDragOver(e, a.id)}
                     onDragLeave={() => setAccOverId(null)}
                     onDrop={(e) => handleDrop(e, a, archivedAccounts)}
+                    onDragEnd={handleDragEnd}
                   >
                     <button
                       onClick={() => onSelectAccount(a.id)}
